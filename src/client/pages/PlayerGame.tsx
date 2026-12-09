@@ -143,7 +143,9 @@ export function PlayerGame({ view, send, serverNow }: GameProps) {
       {phase === 'voting' && <DayPanel key={g.phaseSeq} view={view} send={send} />}
       {phase === 'verdict' && <VerdictPanel view={view} />}
       {phase === 'game_over' && <GameOverPanel view={view} serverNow={serverNow} />}
-      {me.mafiaChat && SECRET_PHASES.has(phase) && <MafiaChat view={view} send={send} />}
+      {/* Offline the family chat opens only at Reveal, Dawn and Night (nobody can show it to the table);
+          online nobody sees anyone's phone, so it stays open the whole game. */}
+      {me.mafiaChat && (SECRET_PHASES.has(phase) || (view.settings.playMode === 'online' && phase !== 'game_over')) && <MafiaChat view={view} send={send} />}
       {/* Action phases show ONLY the action — no lists, feeds or extra buttons. Your card: Dawn and Night only. */}
       {(phase === 'night' || phase === 'prenight') && <MyRoleButton view={view} />}
       {phase === 'voting' && <RoleLocked />}
