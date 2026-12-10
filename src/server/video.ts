@@ -17,6 +17,8 @@ export interface VideoConfig {
 }
 
 export const VIDEO_FREE_MINUTES = 10_000;
+/** The most people in one call on Daily's free plan (21+ is refused). */
+export const FREE_PLAN_MAX_PEOPLE = 20;
 /** No new calls once this many minutes are used this month (room for a game already running). */
 export const VIDEO_START_LIMIT = 7_500;
 /** Running calls are closed here, before the free minutes run out. */
@@ -102,7 +104,7 @@ async function ensureRoom(cfg: VideoConfig, code: string, now: number): Promise<
     body: {
       name,
       privacy: 'private',
-      properties: { exp, eject_at_room_exp: true, max_participants: 40, enable_prejoin_ui: false, enable_knocking: false, enable_screenshare: false, enable_chat: false, enable_people_ui: false },
+      properties: { exp, eject_at_room_exp: true, max_participants: FREE_PLAN_MAX_PEOPLE, enable_prejoin_ui: false, enable_knocking: false, enable_screenshare: false, enable_chat: false, enable_people_ui: false },
     },
   });
   if (!r.ok) r = await daily(cfg, `/rooms/${name}`, { method: 'GET' }); // already made earlier tonight

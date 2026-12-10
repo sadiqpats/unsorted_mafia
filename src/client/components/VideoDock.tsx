@@ -52,7 +52,7 @@ export function VideoDock({ view, code, token }: { view: ClientView; code: strin
       const pass = await getVideoPass(code, token);
       const { default: Daily } = await import('@daily-co/daily-js');
       await call.current?.destroy();
-      const c = Daily.createCallObject({ subscribeToTracksAutomatically: true });
+      const c = Daily.createCallObject({ subscribeToTracksAutomatically: true, dailyConfig: { avoidEval: true } });
       call.current = c;
       const refresh = () => {
         const all = c.participants();

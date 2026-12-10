@@ -146,7 +146,7 @@ export function createApp(opts: AppOptions) {
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), autoplay=(self), geolocation=()');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://c.daily.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: https://*.daily.co wss://*.daily.co; worker-src 'self' blob:; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: https://*.daily.co wss://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; worker-src 'self' blob:; frame-ancestors 'none'",
     );
     next();
   });
