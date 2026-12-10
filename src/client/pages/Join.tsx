@@ -20,8 +20,8 @@ export default function Join() {
   const [photo, setPhoto] = useState<string | null>(null);
 
   const clean = normalizeCode(code);
-  // A whole word (CUP) is complete at once; older letter codes (ABCDE) at 5 characters.
-  const complete = isCodeWord(clean) || clean.length >= 5;
+  // A whole word (CUP) is complete at once; older codes (LAMP, ABCDE) once 4+ characters are typed.
+  const complete = isCodeWord(clean) || clean.length >= 4;
 
   // Already joined this room on this device? Go straight back in.
   useEffect(() => {
@@ -111,7 +111,7 @@ export default function Join() {
           ) : (
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium">Rejoin code from the host</span>
-              <input className="field text-center tracking-[0.3em] uppercase" value={rejoinCode} maxLength={8} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setRejoinCode(e.target.value.toUpperCase())} placeholder="e.g. LAMP" />
+              <input className="field text-center tracking-[0.3em] uppercase" value={rejoinCode} maxLength={8} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setRejoinCode(e.target.value.toUpperCase())} placeholder="e.g. PIN" />
               <span className="mt-1 block text-xs text-mute">Use this only if you lost your phone/browser session. The host can issue a code from their dashboard.</span>
             </label>
           )}

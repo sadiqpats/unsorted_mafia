@@ -602,9 +602,12 @@ function NightPanel({ view, send, serverNow }: { view: ClientView; send: Send; s
           {me.mafia && !pre && <MafiaTeam view={view} />}
           {me.hitPlan && !pre && <MafiaVotes view={view} />}
           {me.knownMafia && !pre && <GodfatherKnows view={view} />}
-          {night.options.map((o) => (
-            <NightOptionCard key={o.abilityId} view={view} option={o} submitted={night.submitted} send={send} pick={picks.get(o.abilityId)} setPick={(t) => picks.set(o.abilityId, t)} />
-          ))}
+          {night.options.some((o) => o.abilityId === 'gf_strike') && <SuperStrikeCard view={view} send={send} />}
+          {night.options
+            .filter((o) => !STRIKES.has(o.abilityId))
+            .map((o) => (
+              <NightOptionCard key={o.abilityId} view={view} option={o} submitted={night.submitted} send={send} pick={picks.get(o.abilityId)} setPick={(t) => picks.set(o.abilityId, t)} />
+            ))}
         </div>
       </PrivacyShield>
       {allDone && (
@@ -753,6 +756,43 @@ function PrivateNotes({ view }: { view: ClientView }) {
 
 /** The Mafia hit can be changed all night, so a tap locks it in straight away. */
 const isInstant = (o: NightOption) => o.abilityId === 'mafia_kill' && o.changeable;
+const STRIKES = new Set(['gf_strike', 'gf_strike_2']);
+
+/**
+ * The Godfather's Superpower night: one list, pick one or two people. Each tap locks in at once
+ * (no Lock button); after the second it is done. "Just one tonight" ends it after one.
+ */
+function SuperStrikeCard({ view, send }: { view: ClientView; send: Send }) {
+  const night = view.me!.night!;
+  const opt = night.options.find((o) => o.abilityId === 'gf_strike')!;
+  const sub = night.submitted;
+  const { act, busy } = useAct(send);
+  const first = sub.gf_strike;
+  const second = sub.gf_strike_2;
+  const done = 'gf_strike_2' in sub || ('gf_strike' in sub && first === null);
+  const next = !('gf_strike' in sub) ? 'gf_strike' : 'gf_strike_2';
+  const pickNow = (abilityId: string, targetId: string | null) => act({ type: 'night_action', abilityId, targetId, phaseSeq: view.game!.phaseSeq });
+  const chosen = [first, second].filter((x): x is string => !!x);
+  return (
+    <div data-option="gf_strike" data-testid="super-strike">
+      <p className="text-base text-bone">{themeText('Your Superpower tonight: tap one or two people to kill. Each tap is final.', view.settings)}</p>
+      <p className="mt-1 text-xs text-mute">{done ? 'Done.' : chosen.length === 1 ? 'One chosen. Tap a second, or keep it to one.' : 'Nothing to lock: your tap is the choice.'}</p>
+      <div className={`mt-3 grid ${opt.targets.length > 8 ? 'grid-cols-3 gap-2' : 'grid-cols-2 gap-3'}`} role="group" aria-label="Superpower kills">
+        {opt.targets.map((t) => (
+          <PlayerChoice key={t} view={view} id={t} tone="crimson" selected={chosen.includes(t)} disabled={done || busy || chosen.includes(t)} onPick={() => pickNow(next, t)} />
+        ))}
+      </div>
+      {!done && chosen.length === 1 && (
+        <div className="action-bar flex gap-2">
+          <button className="btn btn-ghost flex-1" disabled={busy} onClick={() => pickNow('gf_strike_2', null)}>
+            Just one tonight
+          </button>
+        </div>
+      )}
+      {done && chosen.length > 0 && <p className="mt-3 text-center text-sm text-ember">✓ {chosen.map((id) => nameOf(view, id)).join(' and ')}</p>}
+    </div>
+  );
+}
 
 /**
  * Tonight's picks, kept by the whole night panel — so a pick survives the panel hiding itself

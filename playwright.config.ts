@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// Not 4173: that is every Vite preview's default, and another project's preview server took it mid-run once.
+const PORT = Number(process.env.E2E_PORT ?? 4391);
 /** Test-only host code (the real one lives in Render's HOST_CODE setting). */
 export const E2E_HOST_CODE = 'e2e-host-code';
 

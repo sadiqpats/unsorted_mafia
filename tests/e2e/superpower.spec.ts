@@ -29,12 +29,17 @@ test("the Godfather's Superpower: switched on at Dawn, two kills at night, the M
   await m.page.getByRole('button', { name: /Open your night panel/ }).click();
   await expect(m.page.locator('[data-option="decoy"]')).toContainText('The Godfather has made his move');
   await gf.page.getByRole('button', { name: /Open your night panel/ }).click();
-  for (const [id, who] of [['gf_strike', a], ['gf_strike_2', b]] as const) {
-    const card = gf.page.locator(`[data-option="${id}"]`);
-    await card.getByRole('radio', { name: new RegExp(`^${who.name}$`) }).click();
-    await card.getByRole('button', { name: 'Lock in' }).click();
-  }
-  await gf.page.locator('[data-option="silence"]').getByRole('button', { name: 'Skip' }).click();
+  await expect(m.page.locator('[data-option="decoy"]')).toContainText('He has silenced you for this night');
+  // One list, no silencing tonight, no Lock button: each tap is final, the second one finishes it.
+  const card = gf.page.getByTestId('super-strike');
+  await expect(gf.page.locator('[data-option="silence"]')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Lock in' })).toHaveCount(0);
+  await card.getByRole('radio', { name: new RegExp(`^${a.name}$`) }).click();
+  await expect(card.getByRole('button', { name: 'Just one tonight' })).toBeVisible();
+  if (process.env.SHOTS) await gf.page.screenshot({ path: `${process.env.SHOTS}/super-pick.png`, fullPage: true });
+  await card.getByRole('radio', { name: new RegExp(`^${b.name}$`) }).click();
+  await expect(card).toContainText(`✓ ${a.name} and ${b.name}`);
+  await expect(gf.page.getByText('Locked in. Put your phone face down.')).toBeVisible();
   await skipRest(t, new Set([gf.name]));
 
   await expect(t.host.getByTestId('host-phase')).toHaveText('Day', { timeout: 60_000 });

@@ -89,16 +89,15 @@ describe('the four awards', () => {
 });
 
 describe('room code words', () => {
-  it('are 3-4 letters, unique, and none is the start of another', async () => {
+  it('are 3 letters and unique', async () => {
     const { CODE_WORDS, isCodeWord, normalizeCode } = await import('../../src/shared/codewords');
-    expect(CODE_WORDS.length).toBeGreaterThan(150);
+    expect(CODE_WORDS.length).toBeGreaterThan(100);
     expect(new Set(CODE_WORDS).size).toBe(CODE_WORDS.length);
     for (const w of CODE_WORDS) {
-      expect(w).toMatch(/^[A-Z]{3,4}$/);
-      expect(CODE_WORDS.filter((x) => x !== w && x.startsWith(w))).toEqual([]);
+      expect(w).toMatch(/^[A-Z]{3}$/);
     }
     expect(isCodeWord(' cup ')).toBe(true);
-    expect(normalizeCode('l-a m p')).toBe('LAMP');
+    expect(normalizeCode('s-u n')).toBe('SUN');
     expect(isCodeWord('ABCDE')).toBe(false);
   });
 });

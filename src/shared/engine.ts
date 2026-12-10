@@ -680,7 +680,7 @@ export interface NightOption {
 }
 
 const DECOY_PROMPT = 'Whom do you suspect most?';
-const SUPER_BLOCK_PROMPT = 'The Godfather has made his move — he is using his Superpower tonight. You can’t use your powers tonight. Tap anyone (it changes nothing).';
+const SUPER_BLOCK_PROMPT = 'The Godfather has made his move — he is using his Superpower tonight and makes the kills himself. He has silenced you for this night: stay quiet, no powers tonight. Tap anyone (it changes nothing).';
 const STRIKES = new Set(['gf_strike', 'gf_strike_2']);
 
 /** Tonight is the Godfather's Superpower night (and he is still alive to use it). */
@@ -782,6 +782,7 @@ export function nightOptions(room: Room, playerId: string): NightOption[] {
     if (def.id === 'imposter_revive' && g.round < 2) continue; // revivals start from round 2
     if (def.id === 'superpower' && phase !== 'prenight') continue; // only ever chosen at Dawn
     if (def.id === 'mafia_kill' && superNight(room)) continue; // the Godfather kills tonight instead
+    if (def.id === 'silence' && superNight(room)?.id === p.id) continue; // his Superpower night is only the kills
     const powerMode = def.id === 'steal' || def.id === 'superpower';
     // A Thief with the stolen Mafia Hit joins the Mafia's vote. His list is everyone else alive —
     // leaving the Mafia out would reveal who they are.

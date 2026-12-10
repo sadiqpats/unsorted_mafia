@@ -525,7 +525,7 @@ describe("the Godfather's Superpower (Mahastra)", () => {
     expect(stealablePowers(g.room, g.P(3))).not.toContain('superpower');
     submitNightAction(g.room, 'p1', { abilityId: 'superpower', targetId: 'superpower', phaseSeq: g.seq() }, 1);
     toPhase(g, 'night');
-    expect(nightOptions(g.room, 'p1').map((o) => o.abilityId).sort()).toEqual(['gf_strike', 'gf_strike_2', 'silence']);
+    expect(nightOptions(g.room, 'p1').map((o) => o.abilityId).sort()).toEqual(['gf_strike', 'gf_strike_2']); // no silencing on his Superpower night
     const mafia = nightOptions(g.room, 'p0');
     expect(mafia.map((o) => o.abilityId)).toEqual(['decoy']);
     expect(mafia[0].prompt).toMatch(/Superpower/);

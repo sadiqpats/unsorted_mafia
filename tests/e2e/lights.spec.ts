@@ -10,7 +10,7 @@ test('home lights: the lights helper follows a game with “Playing at Elita hom
   const home = mkdtempSync(join(tmpdir(), 'lights-'));
   writeFileSync(join(home, '.unsorted-lights.json'), JSON.stringify({ hostCode: 'e2e-host-code', wizRoomId: 34855211 }));
   let log = '';
-  const agent = spawn(process.execPath, ['scripts/lights.mjs', '--dry-run', '--server=http://localhost:4173'], { env: { ...process.env, HOME: home } });
+  const agent = spawn(process.execPath, ['scripts/lights.mjs', '--dry-run', `--server=http://localhost:${process.env.E2E_PORT ?? 4391}`], { env: { ...process.env, HOME: home } });
   agent.stdout.on('data', (d) => (log += d.toString()));
   agent.stderr.on('data', (d) => (log += d.toString()));
   try {

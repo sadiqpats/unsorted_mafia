@@ -25,7 +25,7 @@ export default function CharadesJoin() {
 
   useEffect(() => {
     setInfo(null);
-    if (!isCodeWord(code) && code.length < 5) return;
+    if (!isCodeWord(code) && code.length < 4) return;
     // Already a captain (or the host) in this room on this phone? Go straight back in.
     if (loadCSession(code)) {
       nav(`/c/${code}`, { replace: true });

@@ -56,7 +56,7 @@ describe('rooms over HTTP', () => {
     const c = await api(srv.base, '/api/rooms', { hostName: 'Ana', playerCount: 6 });
     expect(c.status).toBe(201);
     expect(CODE_WORDS).toContain(c.body.code); // an everyday word like CUP
-    expect(c.body.code).toMatch(/^[A-Z]{3,4}$/);
+    expect(c.body.code).toMatch(/^[A-Z]{3}$/);
     const info = await api(srv.base, `/api/rooms/${c.body.code}`);
     expect(info.body).toMatchObject({ status: 'lobby', capacity: 6, players: 0, joinable: true });
     expect(JSON.stringify(info.body)).not.toMatch(/token|role/i);
