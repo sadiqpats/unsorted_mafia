@@ -41,11 +41,7 @@ export function VideoDock({ view, code, token }: { view: ClientView; code: strin
   const mic = rules.micAllowed && wantMic;
   const cam = rules.camAllowed && wantCam;
   useEffect(() => {
-    const r = room.current;
-    if (!r || status !== 'on') return;
-    // Turning on can fail for a moment while the server's new permissions arrive; the next change retries.
-    void r.localParticipant.setMicrophoneEnabled(mic).catch(() => undefined);
-    void r.localParticipant.setCameraEnabled(cam).catch(() => undefined);
+    if (room.current && status === 'on') void applyLocal(room.current, cam, mic);
   }, [mic, cam, status]);
 
   const join = async () => {
@@ -70,12 +66,7 @@ export function VideoDock({ view, code, token }: { view: ClientView; code: strin
       ])
         r.on(ev, bump);
       // Permissions came back (Day): switch on again what you want on.
-      r.on(L.RoomEvent.ParticipantPermissionsChanged, () => {
-        if (r.localParticipant.permissions?.canPublish) {
-          void r.localParticipant.setMicrophoneEnabled(micRef.current).catch(() => undefined);
-          void r.localParticipant.setCameraEnabled(camRef.current).catch(() => undefined);
-        }
-      });
+      r.on(L.RoomEvent.ParticipantPermissionsChanged, () => void applyLocal(r, camRef.current, micRef.current));
       r.on(L.RoomEvent.Disconnected, () => {
         setStatus('idle');
         bump();
@@ -151,6 +142,24 @@ export function VideoDock({ view, code, token }: { view: ClientView; code: strin
       </div>
     </aside>
   );
+}
+
+/**
+ * Make your camera and mic match what you want and the game allows. One at a time, and checked again:
+ * right after Night the server's new permissions can arrive a moment after the phase, so a first try
+ * can fail.
+ */
+let applyRun = 0;
+async function applyLocal(r: LkRoom, cam: boolean, mic: boolean) {
+  const run = ++applyRun; // a newer call (the phase moved on) takes over
+  const lp = r.localParticipant;
+  for (let i = 0; i < 4 && run === applyRun; i++) {
+    await lp.setCameraEnabled(cam).catch(() => undefined);
+    await lp.setMicrophoneEnabled(mic).catch(() => undefined);
+    if (run !== applyRun) return;
+    if (lp.isCameraEnabled === cam && lp.isMicrophoneEnabled === mic) return;
+    await new Promise((ok) => setTimeout(ok, 700));
+  }
 }
 
 function Tile({ p, L, local, look, name }: { p: Participant; L: Lk; local: boolean; look: 'live' | 'out' | 'dark'; name: string }) {

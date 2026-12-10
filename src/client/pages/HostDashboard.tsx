@@ -279,24 +279,28 @@ function HouseRules({ s, patch, send, view }: { s: Settings; patch: (p: Settings
       <p className="mb-3 text-xs text-mute">Rules lock when the game starts, so they can never change mid-match.</p>
       <div className="mb-4" role="radiogroup" aria-label="Where are you playing?">
         <p className="mb-2 text-sm font-medium">Where are you playing?</p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {(
             [
-              ['offline', '🏠 Together (offline)', 'Same room. No music on phones; sound effects play on your device and the TV.'],
-              ['online', '🌐 Online', 'Players apart. Suspense music at Dawn & Night, and every sound on every phone.'],
+              ['offline', '🏠 Together (offline)', 'Same room. No music on phones; sound effects play on your device and the TV.', { playMode: 'offline', videoCall: false }],
+              ['online', '🌐 Online', 'Players apart. Suspense music at Dawn & Night, and every sound on every phone.', { playMode: 'online', videoCall: false }],
+              ['video', '🎥 Live on video call', 'Players apart, on camera together, right inside the game. Cameras and mics switch off at Dawn and Night. Try-out.', { playMode: 'online', videoCall: true }],
             ] as const
-          ).map(([mode, label, hint]) => (
-            <button
-              key={mode}
-              role="radio"
-              aria-checked={s.playMode === mode}
-              onClick={() => patch({ playMode: mode })}
-              className={`rounded-xl border p-3 text-left text-sm transition ${s.playMode === mode ? 'border-gold bg-gold/10' : 'border-line bg-black/20 hover:border-gold/50'}`}
-            >
-              <span className="block font-semibold">{label}</span>
-              <span className="mt-1 block text-xs text-mute">{hint}</span>
-            </button>
-          ))}
+          ).map(([mode, label, hint, set]) => {
+            const on = mode === 'video' ? s.playMode === 'online' && !!s.videoCall : mode === 'online' ? s.playMode === 'online' && !s.videoCall : s.playMode === 'offline';
+            return (
+              <button
+                key={mode}
+                role="radio"
+                aria-checked={on}
+                onClick={() => patch(set)}
+                className={`rounded-xl border p-3 text-left text-sm transition ${on ? 'border-gold bg-gold/10' : 'border-line bg-black/20 hover:border-gold/50'}`}
+              >
+                <span className="block font-semibold">{label}</span>
+                <span className="mt-1 block text-xs text-mute">{hint}</span>
+              </button>
+            );
+          })}
         </div>
         {s.playMode !== 'online' && (
           <label className="mt-2 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-black/20 p-3">
@@ -308,15 +312,6 @@ function HouseRules({ s, patch, send, view }: { s: Settings; patch: (p: Settings
           </label>
         )}
         {s.playMode !== 'online' && s.homeLights && <EchoVolumes view={view} send={send} />}
-        {s.playMode === 'online' && (
-          <label className="mt-2 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3">
-            <span>
-              <span className="block font-semibold">🎥 Video call (try-out)</span>
-              <span className="mt-0.5 block text-xs text-mute">Everyone’s camera next to the game. No app, no account. Cameras and mics switch off at Dawn and Night, the eliminated are muted, and the silenced are muted for their Day.</span>
-            </span>
-            <input type="checkbox" className="h-6 w-6 shrink-0 accent-[#c9a45c]" aria-label="Video call" checked={!!s.videoCall} onChange={(e) => patch({ videoCall: e.target.checked })} />
-          </label>
-        )}
       </div>
       <label className="mb-4 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gradient-to-r from-[#3a0f2a]/60 to-[#2a1606]/60 p-3">
         <span>

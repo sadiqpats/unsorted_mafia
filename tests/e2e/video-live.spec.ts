@@ -11,15 +11,15 @@ test('real video call: phones see each other; Night turns every camera off; Day 
   test.setTimeout(300_000);
   const t = await setupTable(browser, 5, { mafia: 1, villager: 4 }, async (h) => {
     await superpowerOff(h);
-    await h.getByRole('radio', { name: /Online/ }).click();
-    await h.getByRole('checkbox', { name: 'Video call' }).click();
-    await expect(h.getByRole('checkbox', { name: 'Video call' })).toBeChecked();
+    await h.getByRole('radio', { name: /Live on video call/ }).click();
+    await expect(h.getByRole('radio', { name: /Live on video call/ })).toHaveAttribute('aria-checked', 'true');
   });
   const three = t.seats.slice(0, 3);
   for (const s of three) await s.page.getByTestId('join-video').click();
   for (const s of three) {
     await expect(s.page.getByTestId('video-tile')).toHaveCount(3, { timeout: 30_000 });
     await expect.poll(() => playing(s.page), { timeout: 30_000 }).toBe(3);
+    await expect(s.page.locator('[data-testid="video-tile"] [aria-label="mic off"]')).toHaveCount(0, { timeout: 20_000 });
   }
   if (process.env.SHOTS) await three[0].page.screenshot({ path: `${process.env.SHOTS}/video-live-day.png` });
 
@@ -32,7 +32,9 @@ test('real video call: phones see each other; Night turns every camera off; Day 
 
   await advanceTo(t, 'Day');
   for (const s of three) await closeMoment(s.page);
-  for (const s of three) await expect.poll(() => playing(s.page), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+  for (const s of three) await expect.poll(() => playing(s.page), { timeout: 30_000 }).toBe(3);
+  // Mics come back too: no tile shows "mic off" in the Day.
+  for (const s of three) await expect(s.page.locator('[data-testid="video-tile"] [aria-label="mic off"]')).toHaveCount(0, { timeout: 20_000 });
   if (process.env.SHOTS) await three[1].page.screenshot({ path: `${process.env.SHOTS}/video-live-day2.png` });
   for (const s of three) await s.page.getByRole('button', { name: 'Leave' }).click();
 });
