@@ -174,7 +174,7 @@ export class RoomService {
     const playerId = id.isHost ? room.hostPlayerId : id.playerId;
     const p = playerId ? room.players.find((x) => x.id === playerId) : undefined;
     const settings = room.game?.settings ?? room.settings;
-    return { code: room.code, isHost: id.isHost, userId: p?.id ?? 'host', name: p?.name ?? room.hostName, on: settings.playMode === 'online' && !!settings.videoCall };
+    return { room, userId: p?.id ?? 'host', name: p?.name ?? room.hostName, on: settings.playMode === 'online' && !!settings.videoCall };
   }
 
   authenticate(code: string, token: string | undefined): Identity | null {

@@ -19,6 +19,7 @@ export class Store {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
+      CREATE TABLE IF NOT EXISTS video_usage (month TEXT PRIMARY KEY, minutes INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rooms (
         code TEXT PRIMARY KEY,
         status TEXT NOT NULL,
@@ -105,6 +106,16 @@ export class Store {
 
   deleteCharades(code: string) {
     this.db.prepare('DELETE FROM charades_rooms WHERE code = ?').run(code);
+  }
+
+  /** Video call minutes used in a month ("2026-12"). */
+  videoMinutes(month: string): number {
+    const row = this.db.prepare('SELECT minutes FROM video_usage WHERE month = ?').get(month) as { minutes: number } | undefined;
+    return row?.minutes ?? 0;
+  }
+
+  addVideoMinutes(month: string, minutes: number) {
+    this.db.prepare('INSERT INTO video_usage (month, minutes) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET minutes = minutes + excluded.minutes').run(month, minutes);
   }
 
   close() {

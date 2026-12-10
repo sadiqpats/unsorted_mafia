@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { advanceTo, closeMoment, setupTable, superpowerOff } from './helpers';
 
-// A real call through Daily. Runs only with DAILY_API_KEY set (it uses free minutes): fake cameras, 3 phones.
+// A real call through LiveKit. Runs only with the LiveKit keys set (it uses free minutes): fake cameras, 3 phones.
 test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } });
-test.skip(!process.env.DAILY_API_KEY, 'needs DAILY_API_KEY');
+test.skip(!process.env.LIVEKIT_API_KEY, 'needs the LiveKit keys');
 
 const playing = (p: Page) => p.locator('[data-testid="video-tile"] video').evaluateAll((vs) => vs.filter((v) => (v as HTMLVideoElement).videoWidth > 0).length);
 

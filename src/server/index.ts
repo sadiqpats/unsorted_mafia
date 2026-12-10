@@ -23,7 +23,7 @@ const hostCode = process.env.HOST_CODE?.trim() || undefined;
 console.log(hostCode ? '🔒 Hosting requires HOST_CODE.' : '🔓 HOST_CODE not set — anyone can host.');
 
 const video = videoConfigFromEnv(process.env);
-console.log(video ? '🎥 Video calls on (Daily).' : '🎥 Video calls off (DAILY_API_KEY not set).');
+console.log(video ? '🎥 Video calls on (LiveKit).' : '🎥 Video calls off (LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET not set).');
 
 const server = createApp({
   video,

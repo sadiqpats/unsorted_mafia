@@ -1,40 +1,53 @@
 /**
- * Video calls for online games, through Daily (daily.co).
- * Only the owner has a Daily account. Players never sign up: for each game room the server makes a
- * private Daily call and hands each seated player a short-lived pass (a meeting token) for it.
+ * Video calls for online games, through LiveKit Cloud (livekit.io).
+ * Only the owner has a LiveKit account. Players never sign up: the server hands each seated player a
+ * short-lived pass (an access token) into their game room's call.
  * Set on the server (Render → Environment), never in the repo:
- *   DAILY_API_KEY   from the Daily dashboard → Developers.
+ *   LIVEKIT_URL         wss://<project>.livekit.cloud
+ *   LIVEKIT_API_KEY     LiveKit Cloud → Settings → API keys
+ *   LIVEKIT_API_SECRET
  *
- * Free plan guard: Daily gives 10,000 participant-minutes a month free and then bills. Before each pass
- * the server adds up this month's minutes at Daily; past VIDEO_START_LIMIT no new call starts, and past
- * VIDEO_STOP_LIMIT the running calls are closed. The count assumes everyone stayed for the whole call,
- * so it can only overestimate.
+ * The game, not the phones, decides who may send video and sound: the server sets each player's
+ * permissions at LiveKit (nobody can send at Dawn and Night; the eliminated and the silenced send
+ * video only). A tampered phone can't get around it.
+ *
+ * Free plan guard: LiveKit's free plan has 5,000 participant-minutes a month. The server counts
+ * connected people once a minute; past VIDEO_START_LIMIT no new call starts, past VIDEO_STOP_LIMIT
+ * running calls are closed.
  */
+import { AccessToken, RoomServiceClient, TrackSource, type ParticipantPermission } from 'livekit-server-sdk';
+import type { Room } from '../shared/types';
+import { videoRules } from '../shared/video-rules';
+import type { Store } from './store';
+
 export interface VideoConfig {
+  url: string;
   apiKey: string;
-  /** Tests swap the network call out. */
-  fetch?: typeof fetch;
+  apiSecret: string;
+  /** Tests swap LiveKit's API out. */
+  api?: VideoApi;
 }
 
-export const VIDEO_FREE_MINUTES = 10_000;
-/** The most people in one call on Daily's free plan (21+ is refused). */
-export const FREE_PLAN_MAX_PEOPLE = 20;
-/** No new calls once this many minutes are used this month (room for a game already running). */
-export const VIDEO_START_LIMIT = 7_500;
-/** Running calls are closed here, before the free minutes run out. */
-export const VIDEO_STOP_LIMIT = 9_700;
+/** The few LiveKit server calls we use. */
+export interface VideoApi {
+  listParticipants(room: string): Promise<{ identity: string }[]>;
+  updateParticipant(room: string, identity: string, options: { permission: Partial<ParticipantPermission> }): Promise<unknown>;
+  deleteRoom(room: string): Promise<void>;
+}
+
+export const VIDEO_FREE_MINUTES = 5_000;
+export const VIDEO_START_LIMIT = 3_800;
+export const VIDEO_STOP_LIMIT = 4_850;
 
 export function videoConfigFromEnv(env: NodeJS.ProcessEnv): VideoConfig | null {
-  const apiKey = env.DAILY_API_KEY?.trim();
-  return apiKey ? { apiKey } : null;
+  const url = env.LIVEKIT_URL?.trim();
+  const apiKey = env.LIVEKIT_API_KEY?.trim();
+  const apiSecret = env.LIVEKIT_API_SECRET?.trim();
+  return url && apiKey && apiSecret ? { url, apiKey, apiSecret } : null;
 }
 
-const API = 'https://api.daily.co/v1';
-
-/** The call's name at Daily: one call per game room. */
-export const callRoomName = (code: string) => `unsorted-mafia-${code.toLowerCase()}`;
-
-const roomUrls = new Map<string, { url: string; exp: number }>();
+export const callRoomName = (code: string) => `mafia-${code.toLowerCase()}`;
+export const monthKey = (now: number) => new Date(now).toISOString().slice(0, 7);
 
 export class VideoError extends Error {
   constructor(
@@ -45,120 +58,97 @@ export class VideoError extends Error {
   }
 }
 
-async function daily(cfg: VideoConfig, path: string, init: { method: string; body?: unknown }) {
-  const res = await (cfg.fetch ?? fetch)(`${API}${path}`, {
-    method: init.method,
-    headers: { authorization: `Bearer ${cfg.apiKey}`, 'content-type': 'application/json' },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+/** What one player may send right now, as LiveKit permissions. */
+export function permissionFor(room: Room, playerId: string): Partial<ParticipantPermission> {
+  const g = room.game;
+  const p = room.players.find((x) => x.id === playerId);
+  const r = videoRules({
+    phase: g?.phase ?? null,
+    alive: p?.alive ?? true,
+    silenced: !!g && !!p && p.silencedRound === g.round,
+    inGame: !!g && !!p,
   });
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return { ok: res.ok, status: res.status, json };
+  const sources = [...(r.camAllowed ? [TrackSource.CAMERA] : []), ...(r.micAllowed ? [TrackSource.MICROPHONE] : [])];
+  return { canSubscribe: true, canPublishData: false, canPublish: sources.length > 0, canPublishSources: sources };
 }
 
-interface Meeting {
-  id: string;
-  duration?: number;
-  ongoing?: boolean;
-  max_participants?: number;
-  start_time?: number;
-  participants?: { duration?: number }[];
-}
+const signature = (perm: Partial<ParticipantPermission>) => `${perm.canPublish ? 1 : 0}:${(perm.canPublishSources ?? []).join(',')}`;
 
-let usageCache: { at: number; month: number; minutes: number } | null = null;
+export class VideoService {
+  private api: VideoApi;
+  /** Rooms with a call: the permissions last sent to LiveKit per player, and when someone was last in it. */
+  private calls = new Map<string, { applied: Map<string, string>; seenAt: number }>();
 
-/** Participant-minutes used at Daily since the 1st of this month (UTC), cached for 2 minutes. */
-export async function monthUsage(cfg: VideoConfig, now: number, fresh = false): Promise<number> {
-  const d = new Date(now);
-  const monthStart = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000);
-  if (!fresh && usageCache && usageCache.month === monthStart && now - usageCache.at < 120_000) return usageCache.minutes;
-  let seconds = 0;
-  let after: string | undefined;
-  for (let page = 0; page < 30; page++) {
-    const q = `/meetings?timeframe_start=${monthStart}&limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ''}`;
-    const r = await daily(cfg, q, { method: 'GET' });
-    if (!r.ok) throw new VideoError('video_failed', `Daily usage: ${r.status}`);
-    const list = (Array.isArray(r.json.data) ? r.json.data : []) as Meeting[];
-    for (const m of list) {
-      // A call still running counts up to now.
-      const length = m.ongoing && m.start_time ? Math.max(m.duration ?? 0, now / 1000 - m.start_time) : (m.duration ?? 0);
-      const perPerson = m.participants?.reduce((sum, p) => sum + (p.duration ?? 0), 0) ?? 0;
-      // Whichever is bigger: the sum of each person's time, or the whole call times its peak head-count.
-      seconds += Math.max(perPerson, length * (m.max_participants ?? 1));
+  constructor(
+    private cfg: VideoConfig,
+    private store: Store,
+  ) {
+    this.api = cfg.api ?? new RoomServiceClient(cfg.url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:'), cfg.apiKey, cfg.apiSecret);
+  }
+
+  usedThisMonth(now: number) {
+    return this.store.videoMinutes(monthKey(now));
+  }
+
+  hasCall(code: string) {
+    return this.calls.has(code);
+  }
+
+  /** A pass for one player into their room's call, valid for 6 hours. */
+  async pass(room: Room, playerId: string, name: string, now: number) {
+    if (this.usedThisMonth(now) >= VIDEO_START_LIMIT) {
+      throw new VideoError('video_limit', 'This month’s free video minutes are used up. Play on without video — it comes back on the 1st.');
     }
-    if (list.length < 100) break;
-    after = list[list.length - 1].id;
+    const perm = permissionFor(room, playerId);
+    const at = new AccessToken(this.cfg.apiKey, this.cfg.apiSecret, { identity: playerId, name, ttl: 6 * 3600 });
+    at.addGrant({ room: callRoomName(room.code), roomJoin: true, canSubscribe: true, canPublishData: false, canPublish: perm.canPublish, canPublishSources: perm.canPublishSources ?? [] });
+    const call = this.calls.get(room.code) ?? { applied: new Map<string, string>(), seenAt: now };
+    call.applied.set(playerId, signature(perm));
+    call.seenAt = now;
+    this.calls.set(room.code, call);
+    return { url: this.cfg.url, token: await at.toJwt() };
   }
-  const minutes = Math.ceil(seconds / 60);
-  usageCache = { at: now, month: monthStart, minutes };
-  return minutes;
-}
 
-/** Makes (or finds) the private call for this game room. It closes itself after 12 hours. */
-async function ensureRoom(cfg: VideoConfig, code: string, now: number): Promise<string> {
-  const name = callRoomName(code);
-  const cached = roomUrls.get(name);
-  if (cached && cached.exp > now / 1000 + 3600) return cached.url;
-  const exp = Math.floor(now / 1000) + 12 * 3600;
-  let r = await daily(cfg, '/rooms', {
-    method: 'POST',
-    body: {
-      name,
-      privacy: 'private',
-      properties: { exp, eject_at_room_exp: true, max_participants: FREE_PLAN_MAX_PEOPLE, enable_prejoin_ui: false, enable_knocking: false, enable_screenshare: false, enable_chat: false, enable_people_ui: false },
-    },
-  });
-  if (!r.ok) r = await daily(cfg, `/rooms/${name}`, { method: 'GET' }); // already made earlier tonight
-  if (!r.ok || typeof r.json.url !== 'string') throw new VideoError('video_failed', `Daily room: ${r.status} ${String(r.json.info ?? r.json.error ?? '')}`.trim());
-  const roomExp = Number((r.json.config as { exp?: number } | undefined)?.exp ?? exp);
-  roomUrls.set(name, { url: r.json.url, exp: roomExp });
-  return r.json.url;
-}
-
-/** A pass for one player into one room's call, valid for 6 hours. userId = the player's id in the game. */
-export async function videoPass(cfg: VideoConfig, input: { code: string; userId: string; name: string; moderator: boolean; now: number }) {
-  if ((await monthUsage(cfg, input.now)) >= VIDEO_START_LIMIT) {
-    throw new VideoError('video_limit', 'This month’s free video minutes are used up. Play on without video — it comes back on the 1st.');
+  /** After any change in a room: tell LiveKit about players whose permissions changed. */
+  async sync(room: Room, force = false) {
+    const call = this.calls.get(room.code);
+    if (!call) return;
+    const changed: [string, Partial<ParticipantPermission>, string][] = [];
+    for (const p of room.players) {
+      const perm = permissionFor(room, p.id);
+      const sig = signature(perm);
+      if (force || call.applied.get(p.id) !== sig) changed.push([p.id, perm, sig]);
+    }
+    if (!changed.length) return;
+    for (const [id, , sig] of changed) call.applied.set(id, sig);
+    const present = new Set((await this.api.listParticipants(callRoomName(room.code))).map((x) => x.identity));
+    await Promise.all(
+      changed
+        .filter(([id]) => present.has(id))
+        .map(([id, perm]) => this.api.updateParticipant(callRoomName(room.code), id, { permission: perm }).catch(() => call.applied.delete(id))),
+    );
   }
-  const url = await ensureRoom(cfg, input.code, input.now);
-  const r = await daily(cfg, '/meeting-tokens', {
-    method: 'POST',
-    body: {
-      properties: {
-        room_name: callRoomName(input.code),
-        user_name: input.name,
-        user_id: input.userId,
-        is_owner: input.moderator,
-        exp: Math.floor(input.now / 1000) + 6 * 3600,
-        enable_prejoin_ui: false,
-        start_video_off: false,
-      },
-    },
-  });
-  if (!r.ok || typeof r.json.token !== 'string') throw new VideoError('video_failed', `Daily token: ${r.status}`);
-  return { url, token: r.json.token };
-}
 
-/**
- * Run every few minutes while calls exist: past the stop limit, every call this server made is deleted at
- * Daily (which ends it for everyone). Returns how many were closed.
- */
-export async function enforceVideoLimit(cfg: VideoConfig, now: number): Promise<number> {
-  if (!roomUrls.size) return 0;
-  if ((await monthUsage(cfg, now, true)) < VIDEO_STOP_LIMIT) return 0;
-  let closed = 0;
-  for (const name of [...roomUrls.keys()]) {
-    const r = await daily(cfg, `/rooms/${name}`, { method: 'DELETE' });
-    if (r.ok || r.status === 404) {
-      roomUrls.delete(name);
-      closed++;
+  /** Once a minute: count minutes, re-apply permissions, close calls past the free limit. */
+  async minute(rooms: (code: string) => Room | undefined, now: number) {
+    for (const [code, call] of [...this.calls]) {
+      const people = await this.api.listParticipants(callRoomName(code)).catch(() => null);
+      if (people === null) continue;
+      if (people.length) {
+        call.seenAt = now;
+        this.store.addVideoMinutes(monthKey(now), people.length);
+        const room = rooms(code);
+        if (room) await this.sync(room, true).catch(() => undefined);
+      } else if (now - call.seenAt > 30 * 60_000) {
+        this.calls.delete(code);
+      }
+    }
+    if (this.usedThisMonth(now) >= VIDEO_STOP_LIMIT && this.calls.size) {
+      for (const code of [...this.calls.keys()]) {
+        await this.api.deleteRoom(callRoomName(code)).catch(() => undefined);
+        this.calls.delete(code);
+      }
+      console.warn('🎥 Free video minutes nearly used up: closed the running calls.');
     }
   }
-  if (closed) console.warn(`🎥 Free video minutes nearly used up: closed ${closed} call(s).`);
-  return closed;
-}
-
-/** Tests only. */
-export function resetVideoState() {
-  roomUrls.clear();
-  usageCache = null;
 }

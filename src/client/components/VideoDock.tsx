@@ -1,92 +1,104 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { DailyCall, DailyParticipant } from '@daily-co/daily-js';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { Participant, Room as LkRoom } from 'livekit-client';
 import { Mic, MicOff, Video, VideoOff, ChevronDown, ChevronUp } from 'lucide-react';
 import type { ClientView } from '../../shared/view-types';
 import { tileLook, videoRules } from '../../shared/video-rules';
 import { getVideoPass } from '../lib/video';
 
 type Status = 'idle' | 'joining' | 'on' | 'error';
+type Lk = typeof import('livekit-client');
 
 /**
  * Online games with the video call switched on: everyone's camera next to the game.
  * Laptop / iPad landscape: a panel on the right. Phone / portrait: a strip at the top.
- * The game decides what your camera and mic may do (see shared/video-rules.ts); the buttons
- * here only let you turn them off, or back on when the game allows it.
+ * The server tells LiveKit who may send (see server/video.ts); this panel follows the same rules
+ * (shared/video-rules.ts) so the buttons match, and lets you switch your own camera and mic off.
  */
 export function VideoDock({ view, code, token }: { view: ClientView; code: string; token: string }) {
-  const call = useRef<DailyCall | null>(null);
+  const room = useRef<LkRoom | null>(null);
+  const lk = useRef<Lk | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
   const [small, setSmall] = useState(false);
   const [wantMic, setWantMic] = useState(true);
   const [wantCam, setWantCam] = useState(true);
-  const [people, setPeople] = useState<DailyParticipant[]>([]);
+  const [, bump] = useReducer((n: number) => n + 1, 0);
 
   const phase = view.game?.phase ?? null;
   const me = view.me;
   const rules = videoRules({ phase, alive: me?.alive ?? true, silenced: !!me?.silenced, inGame: !!view.game && !!me });
-  const rulesRef = useRef(rules);
-  rulesRef.current = rules;
 
   useEffect(() => {
     document.body.classList.add('has-video');
     return () => {
       document.body.classList.remove('has-video');
-      void call.current?.destroy();
-      call.current = null;
+      void room.current?.disconnect();
+      room.current = null;
     };
   }, []);
 
-  // The game's rules win: off at Dawn and Night, the eliminated and the silenced muted.
+  // Follow the game: off at Dawn and Night, the eliminated and the silenced muted. (The server enforces it too.)
+  const mic = rules.micAllowed && wantMic;
+  const cam = rules.camAllowed && wantCam;
   useEffect(() => {
-    const c = call.current;
-    if (!c || status !== 'on') return;
-    c.setLocalAudio(rules.micAllowed && wantMic);
-    c.setLocalVideo(rules.camAllowed && wantCam);
-  }, [rules.micAllowed, rules.camAllowed, wantMic, wantCam, status]);
+    const r = room.current;
+    if (!r || status !== 'on') return;
+    // Turning on can fail for a moment while the server's new permissions arrive; the next change retries.
+    void r.localParticipant.setMicrophoneEnabled(mic).catch(() => undefined);
+    void r.localParticipant.setCameraEnabled(cam).catch(() => undefined);
+  }, [mic, cam, status]);
 
   const join = async () => {
     setStatus('joining');
     setError('');
     try {
       const pass = await getVideoPass(code, token);
-      const { default: Daily } = await import('@daily-co/daily-js');
-      await call.current?.destroy();
-      const c = Daily.createCallObject({ subscribeToTracksAutomatically: true, dailyConfig: { avoidEval: true } });
-      call.current = c;
-      const refresh = () => {
-        const all = c.participants();
-        setPeople(Object.values(all));
-        // Anyone (or any old tab) turning a mic or camera on when the game says no: undone at once.
-        const local = all.local;
-        if (local && !rulesRef.current.micAllowed && local.tracks.audio.state !== 'off' && local.tracks.audio.state !== 'blocked') c.setLocalAudio(false);
-        if (local && !rulesRef.current.camAllowed && local.tracks.video.state !== 'off' && local.tracks.video.state !== 'blocked') c.setLocalVideo(false);
-      };
-      for (const ev of ['joined-meeting', 'participant-joined', 'participant-updated', 'participant-left', 'track-started', 'track-stopped'] as const) c.on(ev, refresh);
-      c.on('left-meeting', () => {
+      const L = (lk.current ??= await import('livekit-client'));
+      await room.current?.disconnect();
+      const r = new L.Room({ adaptiveStream: true, dynacast: true });
+      room.current = r;
+      for (const ev of [
+        L.RoomEvent.ParticipantConnected,
+        L.RoomEvent.ParticipantDisconnected,
+        L.RoomEvent.TrackSubscribed,
+        L.RoomEvent.TrackUnsubscribed,
+        L.RoomEvent.TrackMuted,
+        L.RoomEvent.TrackUnmuted,
+        L.RoomEvent.LocalTrackPublished,
+        L.RoomEvent.LocalTrackUnpublished,
+        L.RoomEvent.ParticipantPermissionsChanged,
+      ])
+        r.on(ev, bump);
+      // Permissions came back (Day): switch on again what you want on.
+      r.on(L.RoomEvent.ParticipantPermissionsChanged, () => {
+        if (r.localParticipant.permissions?.canPublish) {
+          void r.localParticipant.setMicrophoneEnabled(micRef.current).catch(() => undefined);
+          void r.localParticipant.setCameraEnabled(camRef.current).catch(() => undefined);
+        }
+      });
+      r.on(L.RoomEvent.Disconnected, () => {
         setStatus('idle');
-        setPeople([]);
+        bump();
       });
-      c.on('error', (e) => {
-        setError(e?.errorMsg ?? 'The video call stopped.');
-        setStatus('error');
-      });
-      c.on('camera-error', () => setError('Your camera or mic is blocked. Allow them in the browser’s address bar, then rejoin.'));
-      await c.join({ url: pass.url, token: pass.token, startAudioOff: !rulesRef.current.micAllowed, startVideoOff: !rulesRef.current.camAllowed });
+      await r.connect(pass.url, pass.token);
+      await r.startAudio().catch(() => undefined);
       setStatus('on');
-      refresh();
+      bump();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The video call could not start.');
+      const msg = e instanceof Error ? e.message : '';
+      setError(/permission|NotAllowed/i.test(msg) ? 'Your camera or mic is blocked. Allow them in the browser’s address bar, then try again.' : msg || 'The video call could not start.');
       setStatus('error');
     }
   };
-
-  const leave = async () => {
-    await call.current?.leave();
-  };
+  const micRef = useRef(mic);
+  micRef.current = mic;
+  const camRef = useRef(cam);
+  camRef.current = cam;
 
   const byId = useMemo(() => new Map(view.players.map((p) => [p.id, p])), [view.players]);
-  const sorted = [...people].sort((a, b) => Number(b.local) - Number(a.local) || (byId.get(a.user_id)?.seat ?? 99) - (byId.get(b.user_id)?.seat ?? 99));
+  const r = room.current;
+  const people: Participant[] = r && status === 'on' ? [r.localParticipant, ...r.remoteParticipants.values()] : [];
+  people.sort((a, b) => Number(b === r?.localParticipant) - Number(a === r?.localParticipant) || (byId.get(a.identity)?.seat ?? 99) - (byId.get(b.identity)?.seat ?? 99));
 
   return (
     <aside className={`video-dock ${small ? 'is-small' : ''}`} aria-label="Video call" data-testid="video-dock">
@@ -95,13 +107,15 @@ export function VideoDock({ view, code, token }: { view: ClientView; code: strin
         {rules.note && status === 'on' && <span className="video-note" data-testid="video-note">{rules.note}</span>}
         {status === 'on' && (
           <>
-            <button className="video-icon" onClick={() => setWantMic((v) => !v)} disabled={!rules.micAllowed} aria-label={wantMic && rules.micAllowed ? 'Turn your mic off' : 'Turn your mic on'}>
-              {wantMic && rules.micAllowed ? <Mic size={16} /> : <MicOff size={16} />}
+            <button className="video-icon" onClick={() => setWantMic((v) => !v)} disabled={!rules.micAllowed} aria-label={mic ? 'Turn your mic off' : 'Turn your mic on'}>
+              {mic ? <Mic size={16} /> : <MicOff size={16} />}
             </button>
-            <button className="video-icon" onClick={() => setWantCam((v) => !v)} disabled={!rules.camAllowed} aria-label={wantCam && rules.camAllowed ? 'Turn your camera off' : 'Turn your camera on'}>
-              {wantCam && rules.camAllowed ? <Video size={16} /> : <VideoOff size={16} />}
+            <button className="video-icon" onClick={() => setWantCam((v) => !v)} disabled={!rules.camAllowed} aria-label={cam ? 'Turn your camera off' : 'Turn your camera on'}>
+              {cam ? <Video size={16} /> : <VideoOff size={16} />}
             </button>
-            <button className="video-btn" onClick={leave}>Leave</button>
+            <button className="video-btn" onClick={() => void room.current?.disconnect()}>
+              Leave
+            </button>
           </>
         )}
         <button className="video-btn" onClick={() => setSmall((v) => !v)} aria-expanded={!small} aria-label={small ? 'Show the video call' : 'Hide the video call'}>
@@ -109,10 +123,10 @@ export function VideoDock({ view, code, token }: { view: ClientView; code: strin
         </button>
       </div>
       <div className="video-stage">
-        {status === 'on' ? (
-          <div className="video-grid" style={{ ['--n' as string]: Math.min(4, Math.ceil(Math.sqrt(Math.max(1, sorted.length)))) }}>
-            {sorted.map((p) => (
-              <Tile key={p.session_id} p={p} look={tileLook(phase, byId.get(p.user_id))} name={byId.get(p.user_id)?.name ?? p.user_name} />
+        {status === 'on' && lk.current ? (
+          <div className="video-grid" style={{ ['--n' as string]: Math.min(4, Math.ceil(Math.sqrt(Math.max(1, people.length)))) }}>
+            {people.map((p) => (
+              <Tile key={p.identity} p={p} L={lk.current!} local={p === r?.localParticipant} look={tileLook(phase, byId.get(p.identity))} name={byId.get(p.identity)?.name ?? p.name ?? '?'} />
             ))}
           </div>
         ) : (
@@ -139,31 +153,34 @@ export function VideoDock({ view, code, token }: { view: ClientView; code: strin
   );
 }
 
-function Tile({ p, look, name }: { p: DailyParticipant; look: 'live' | 'out' | 'dark'; name: string }) {
+function Tile({ p, L, local, look, name }: { p: Participant; L: Lk; local: boolean; look: 'live' | 'out' | 'dark'; name: string }) {
   const videoEl = useRef<HTMLVideoElement>(null);
   const audioEl = useRef<HTMLAudioElement>(null);
-  const v = p.tracks.video;
-  const a = p.tracks.audio;
-  const videoTrack = look !== 'dark' && v.state === 'playable' ? v.persistentTrack : undefined;
-  const audioTrack = !p.local && look !== 'dark' && a.state === 'playable' ? a.persistentTrack : undefined;
+  const camPub = p.getTrackPublication(L.Track.Source.Camera);
+  const micPub = p.getTrackPublication(L.Track.Source.Microphone);
+  const videoTrack = look !== 'dark' && camPub?.track && !camPub.isMuted ? camPub.track : undefined;
+  const audioTrack = !local && look !== 'dark' && micPub?.track && !micPub.isMuted ? micPub.track : undefined;
 
   useEffect(() => {
-    if (videoEl.current) videoEl.current.srcObject = videoTrack ? new MediaStream([videoTrack]) : null;
+    const el = videoEl.current;
+    if (!videoTrack || !el) return;
+    videoTrack.attach(el);
+    return () => void videoTrack.detach(el);
   }, [videoTrack]);
   useEffect(() => {
     const el = audioEl.current;
-    if (!el) return;
-    el.srcObject = audioTrack ? new MediaStream([audioTrack]) : null;
-    if (audioTrack) void el.play().catch(() => undefined);
+    if (!audioTrack || !el) return;
+    audioTrack.attach(el);
+    return () => void audioTrack.detach(el);
   }, [audioTrack]);
 
   return (
     <div className={`video-tile is-${look}`} data-testid="video-tile">
-      {videoTrack ? <video ref={videoEl} autoPlay playsInline muted className={p.local ? 'is-mirror' : ''} /> : <div className="video-blank">{name.slice(0, 1).toUpperCase()}</div>}
-      {!p.local && <audio ref={audioEl} autoPlay />}
+      {videoTrack ? <video ref={videoEl} autoPlay playsInline muted className={local ? 'is-mirror' : ''} /> : <div className="video-blank">{name.slice(0, 1).toUpperCase()}</div>}
+      {!local && <audio ref={audioEl} autoPlay />}
       <span className="video-name">
-        {a.state !== 'playable' && <MicOff size={12} aria-label="mic off" />} {name}
-        {p.local ? ' (you)' : ''}
+        {!audioTrack && !(local && micPub && !micPub.isMuted) && <MicOff size={12} aria-label="mic off" />} {name}
+        {local ? ' (you)' : ''}
         {look === 'out' ? ' · out' : ''}
       </span>
     </div>

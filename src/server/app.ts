@@ -8,7 +8,7 @@ import { GameError } from '../shared/engine';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../shared/settings';
 import { RoomService, type Identity } from './rooms';
 import { RateLimiter, hashToken, safeEqualHex, secureRng } from './security';
-import { VideoError, enforceVideoLimit, videoPass, type VideoConfig } from './video';
+import { VideoError, VideoService, type VideoConfig } from './video';
 import { mountCharades } from './charades/http';
 import { Store } from './store';
 import { buildPublic, buildView } from './views';
@@ -27,7 +27,7 @@ export interface AppOptions {
    */
   hostCode?: string | null;
   httpPerSec?: number;
-  /** Daily key for video calls in online games (null/undefined = video off). */
+  /** LiveKit keys for video calls in online games (null/undefined = video off). */
   video?: VideoConfig | null;
 }
 
@@ -52,6 +52,7 @@ const PhotoSchema = z.object({ photo: z.string().max(220_000).nullable() });
 
 export function createApp(opts: AppOptions) {
   const store = new Store(opts.dbPath);
+  const video = opts.video ? new VideoService(opts.video, store) : null;
   const app = express();
   const http: HttpServer = createServer(app);
   const io = new IOServer(http, {
@@ -87,6 +88,7 @@ export function createApp(opts: AppOptions) {
   const broadcastNow = (code: string) => {
     const room = service.get(code);
     if (!room) return;
+    if (video?.hasCall(code)) void video.sync(room).catch((e) => console.error('video sync failed:', e instanceof Error ? e.message : e));
     const connected = service.connected(code);
     const now = Date.now();
     const shared = buildPublic(room, connected, now);
@@ -146,7 +148,7 @@ export function createApp(opts: AppOptions) {
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), autoplay=(self), geolocation=()');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: https://*.daily.co wss://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; worker-src 'self' blob:; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: https://*.livekit.cloud wss://*.livekit.cloud; worker-src 'self' blob:; frame-ancestors 'none'",
     );
     next();
   });
@@ -198,18 +200,19 @@ export function createApp(opts: AppOptions) {
   app.post('/api/rooms/:code/video', limit, async (req, res) => {
     const code = CodeSchema.safeParse(req.params.code);
     if (!code.success) return res.status(400).json({ error: { code: 'bad_request', message: 'Bad request.' } });
-    if (!opts.video) return res.status(503).json({ error: { code: 'video_off', message: 'Video calls are not set up on this server yet.' } });
+    if (!video) return res.status(503).json({ error: { code: 'video_off', message: 'Video calls are not set up on this server yet.' } });
     const seat = service.videoSeat(code.data.toUpperCase(), (req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''));
     if (!seat) return res.status(401).json({ error: { code: 'forbidden', message: 'Join the room first.' } });
     if (!seat.on) return res.status(409).json({ error: { code: 'video_disabled', message: 'The host has not switched on the video call for this game.' } });
     try {
-      res.json(await videoPass(opts.video, { code: seat.code, userId: seat.userId, name: seat.name, moderator: seat.isHost, now: Date.now() }));
+      res.json(await video.pass(seat.room, seat.userId, seat.name, Date.now()));
     } catch (e) {
       if (e instanceof VideoError && e.code === 'video_limit') return res.status(429).json({ error: { code: e.code, message: e.message } });
       console.error('video pass failed:', e instanceof Error ? e.message : e);
       res.status(502).json({ error: { code: 'video_failed', message: 'The video call could not start. Try again in a moment.' } });
     }
   });
+
 
   // Only people with the host code can open rooms. 5 wrong codes lock that address out for 10 minutes.
   const hostCodeFails = new Map<string, { count: number; until: number }>();
@@ -380,10 +383,8 @@ export function createApp(opts: AppOptions) {
     service.sweep();
     charades.sweep();
   }, 10 * 60_000);
-  // Free plan guard: close running calls before Daily's free minutes run out.
-  const videoTimer = opts.video
-    ? setInterval(() => void enforceVideoLimit(opts.video!, Date.now()).catch((e) => console.error('video limit check failed:', e instanceof Error ? e.message : e)), 5 * 60_000)
-    : null;
+  // Video: count minutes and re-apply permissions once a minute.
+  const videoTimer = video ? setInterval(() => void video.minute((c) => service.get(c), Date.now()).catch((e) => console.error('video minute failed:', e instanceof Error ? e.message : e)), 60_000) : null;
   videoTimer?.unref?.();
 
   return {
@@ -393,6 +394,8 @@ export function createApp(opts: AppOptions) {
     service,
     charades,
     store,
+    /** Tests: run the once-a-minute video check now. */
+    videoMinute: video ? (now: number) => video.minute((c) => service.get(c), now) : undefined,
     listen(port: number, host = '0.0.0.0') {
       return new Promise<number>((resolve) => {
         http.listen(port, host, () => {
