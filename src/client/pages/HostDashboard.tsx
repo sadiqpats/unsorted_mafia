@@ -308,6 +308,15 @@ function HouseRules({ s, patch, send, view }: { s: Settings; patch: (p: Settings
           </label>
         )}
         {s.playMode !== 'online' && s.homeLights && <EchoVolumes view={view} send={send} />}
+        {s.playMode === 'online' && (
+          <label className="mt-2 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3">
+            <span>
+              <span className="block font-semibold">🎥 Video call (try-out)</span>
+              <span className="mt-0.5 block text-xs text-mute">Everyone’s camera next to the game. No app, no account. Cameras and mics switch off at Dawn and Night, the eliminated are muted, and the silenced are muted for their Day.</span>
+            </span>
+            <input type="checkbox" className="h-6 w-6 shrink-0 accent-[#c9a45c]" aria-label="Video call" checked={!!s.videoCall} onChange={(e) => patch({ videoCall: e.target.checked })} />
+          </label>
+        )}
       </div>
       <label className="mb-4 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gradient-to-r from-[#3a0f2a]/60 to-[#2a1606]/60 p-3">
         <span>

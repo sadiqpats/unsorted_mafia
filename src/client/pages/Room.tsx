@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { OfflineBanner, PHASE_LABEL, PrefsMenu, RoomPill, Shell } from '../components/ui';
 import { clearSession, loadSession } from '../lib/session';
+import { VideoDock } from '../components/VideoDock';
 import { PhaseCurtain, usePhaseFx } from '../components/PhaseCurtain';
 import { useRoom } from '../lib/useRoom';
 import { HostDashboard } from './HostDashboard';
@@ -56,6 +57,7 @@ export default function Room() {
     >
       <OfflineBanner status={status} />
       <PhaseCurtain scene={scene} />
+      {view && view.settings.playMode === 'online' && view.settings.videoCall && <VideoDock view={view} code={upper} token={session.token} />}
       {!view ? (
         <div className="grid min-h-[50vh] place-items-center text-mute" role="status">
           <div className="text-center">

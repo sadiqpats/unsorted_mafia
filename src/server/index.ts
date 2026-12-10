@@ -1,3 +1,4 @@
+import { videoConfigFromEnv } from './video';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
@@ -21,7 +22,11 @@ const corsOrigin = resolveClientOrigins(process.env.CLIENT_ORIGIN);
 const hostCode = process.env.HOST_CODE?.trim() || undefined;
 console.log(hostCode ? '🔒 Hosting requires HOST_CODE.' : '🔓 HOST_CODE not set — anyone can host.');
 
+const video = videoConfigFromEnv(process.env);
+console.log(video ? '🎥 Video calls on (Daily).' : '🎥 Video calls off (DAILY_API_KEY not set).');
+
 const server = createApp({
+  video,
   hostCode,
   dbPath,
   staticDir,

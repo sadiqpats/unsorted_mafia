@@ -37,6 +37,8 @@ export const SettingsSchema = z.object({
   playMode: z.enum(['offline', 'online']),
   /** Bollywood Mafia Night: every character shows its Bollywood name ("Gabbar (Mafia)") and illustration. */
   bollywood: z.boolean(),
+  /** Online games: a video call next to the game (needs DAILY_API_KEY on the server). Try-out. */
+  videoCall: z.boolean().optional(),
   /** "Playing at Elita home": the living-room WiZ lights follow the game (driven by the lights helper on a computer at home). */
   homeLights: z.boolean(),
   /** Home Echo volumes (0–100): the suspense music and the dramatic sound effects. Adjustable during the game. */

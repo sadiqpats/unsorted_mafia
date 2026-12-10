@@ -8,6 +8,7 @@ import { GameError } from '../shared/engine';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../shared/settings';
 import { RoomService, type Identity } from './rooms';
 import { RateLimiter, hashToken, safeEqualHex, secureRng } from './security';
+import { VideoError, enforceVideoLimit, videoPass, type VideoConfig } from './video';
 import { mountCharades } from './charades/http';
 import { Store } from './store';
 import { buildPublic, buildView } from './views';
@@ -26,6 +27,8 @@ export interface AppOptions {
    */
   hostCode?: string | null;
   httpPerSec?: number;
+  /** Daily key for video calls in online games (null/undefined = video off). */
+  video?: VideoConfig | null;
 }
 
 interface SocketData {
@@ -140,10 +143,10 @@ export function createApp(opts: AppOptions) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), autoplay=(self), geolocation=()');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' https://c.daily.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: https://*.daily.co wss://*.daily.co; worker-src 'self' blob:; frame-ancestors 'none'",
     );
     next();
   });
@@ -190,6 +193,23 @@ export function createApp(opts: AppOptions) {
   );
   // Lets the Host page know whether to show the host-code box.
   app.get('/api/config', (_req, res) => res.json({ hostCodeRequired: opts.hostCode !== undefined }));
+
+  // A pass into this room's video call (online games with the video call switched on).
+  app.post('/api/rooms/:code/video', limit, async (req, res) => {
+    const code = CodeSchema.safeParse(req.params.code);
+    if (!code.success) return res.status(400).json({ error: { code: 'bad_request', message: 'Bad request.' } });
+    if (!opts.video) return res.status(503).json({ error: { code: 'video_off', message: 'Video calls are not set up on this server yet.' } });
+    const seat = service.videoSeat(code.data.toUpperCase(), (req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''));
+    if (!seat) return res.status(401).json({ error: { code: 'forbidden', message: 'Join the room first.' } });
+    if (!seat.on) return res.status(409).json({ error: { code: 'video_disabled', message: 'The host has not switched on the video call for this game.' } });
+    try {
+      res.json(await videoPass(opts.video, { code: seat.code, userId: seat.userId, name: seat.name, moderator: seat.isHost, now: Date.now() }));
+    } catch (e) {
+      if (e instanceof VideoError && e.code === 'video_limit') return res.status(429).json({ error: { code: e.code, message: e.message } });
+      console.error('video pass failed:', e instanceof Error ? e.message : e);
+      res.status(502).json({ error: { code: 'video_failed', message: 'The video call could not start. Try again in a moment.' } });
+    }
+  });
 
   // Only people with the host code can open rooms. 5 wrong codes lock that address out for 10 minutes.
   const hostCodeFails = new Map<string, { count: number; until: number }>();
@@ -360,6 +380,11 @@ export function createApp(opts: AppOptions) {
     service.sweep();
     charades.sweep();
   }, 10 * 60_000);
+  // Free plan guard: close running calls before Daily's free minutes run out.
+  const videoTimer = opts.video
+    ? setInterval(() => void enforceVideoLimit(opts.video!, Date.now()).catch((e) => console.error('video limit check failed:', e instanceof Error ? e.message : e)), 5 * 60_000)
+    : null;
+  videoTimer?.unref?.();
 
   return {
     app,
@@ -380,6 +405,7 @@ export function createApp(opts: AppOptions) {
       clearInterval(tickTimer);
       for (const t of pending.values()) clearTimeout(t);
       clearInterval(sweepTimer);
+      if (videoTimer) clearInterval(videoTimer);
       await new Promise<void>((r) => io.close(() => r()));
       store.close();
     },

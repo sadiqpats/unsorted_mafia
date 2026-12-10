@@ -7,9 +7,9 @@ import { createApp } from '../../src/server/app';
 import type { Ack, CommandInput } from '../../src/shared/protocol';
 import type { ClientView } from '../../src/shared/view-types';
 
-export async function startServer(dbPath?: string) {
+export async function startServer(dbPath?: string, extra: Partial<Parameters<typeof createApp>[0]> = {}) {
   const path = dbPath ?? join(mkdtempSync(join(tmpdir(), 'mafia-')), 'test.db');
-  const server = createApp({ dbPath: path, tickMs: 50 });
+  const server = createApp({ dbPath: path, tickMs: 50, ...extra });
   const port = await server.listen(0, '127.0.0.1');
   const base = `http://127.0.0.1:${port}`;
   return { server, port, base, dbPath: path };

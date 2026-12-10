@@ -166,6 +166,17 @@ export class RoomService {
     return this.opts.store.getPhoto(room.code, p.id);
   }
 
+  /** Who a session is in a room, for the video call. */
+  videoSeat(code: string, token: string | undefined) {
+    const id = this.authenticate(code, token);
+    const room = this.get(code);
+    if (!id || !room) return null;
+    const playerId = id.isHost ? room.hostPlayerId : id.playerId;
+    const p = playerId ? room.players.find((x) => x.id === playerId) : undefined;
+    const settings = room.game?.settings ?? room.settings;
+    return { code: room.code, isHost: id.isHost, userId: p?.id ?? 'host', name: p?.name ?? room.hostName, on: settings.playMode === 'online' && !!settings.videoCall };
+  }
+
   authenticate(code: string, token: string | undefined): Identity | null {
     const room = this.get(code);
     if (!room || room.status === 'closed' || !token) return null;
