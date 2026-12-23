@@ -334,6 +334,7 @@ const flash = (tag) => effect(tag, EFFECTS[tag]);
  * The game-over finale, in step with the TV and phones: the room goes dark and flickers like a
  * candle ("And the Mafia were…"), a red flash as each Mafia card turns, then the winner's light.
  */
+const REVEAL_AT = 2900; // ms: when the knife falls on the TV — same as revealPlan in src/client/lib/reveal.ts
 const FIN = { suspenseAt: 2.2, suspenseFor: 2.0, head: 0.3, mafiaStep: 0.9, neutralStep: 0.5, specialStep: 0.35, villagerStep: 0.15, groupGap: 0.6, tail: 1.0 }; // same as src/client/lib/finale.ts
 function finaleTimes(view) {
   const s = view.settings ?? {};
@@ -472,7 +473,7 @@ async function follow(config) {
       const first = room.seq === undefined;
       room.seq = seq;
       room.overAt = g?.phase === 'game_over' && view.status !== 'lobby' ? (first ? Date.now() - 40_000 : Date.now()) : 0;
-      // A new phase: the TV's curtain plays for ~2 s, then the big news lands — flash with it.
+      // A new phase: the TV's curtain plays for ~2 s, then the big news lands (REVEAL_AT) — flash with it.
       const tags = first ? [] : (g?.news ?? []).map((n) => n.tag).filter((t) => t && (EFFECTS[t] || t === 'mafiacount'));
       clearTimeout(flashTimer); // a flash for a phase that's already over is skipped
       if (g?.phase === 'game_over' && !first) {
@@ -485,7 +486,7 @@ async function follow(config) {
         // round's vote, the lights also pulse once per Mafia member left.
         const left = view.game?.mafiaLeft && tags.includes('mafiacount') ? view.game.mafiaLeft.count : null;
         const main = tags.find((t) => EFFECTS[t]);
-        const delay = g?.phase === 'verdict' ? 1500 : 2000;
+        const delay = main ? REVEAL_AT : 2000;
         // Alexa takes ~1 s to play a sound, so it is sent a second early: it lands with the lights.
         const sound = main ?? (left !== null ? 'mafiacount' : null);
         if (alexa && sound) setTimeout(() => alexa.sfx(sound), Math.max(0, delay - 1000));

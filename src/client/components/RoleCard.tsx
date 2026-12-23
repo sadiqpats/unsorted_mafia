@@ -215,7 +215,7 @@ export function PrivacyShield({ children, label = 'Open your secret panel', auto
     );
   }
   return (
-    <div className="card relative p-4" onPointerDown={arm} onKeyDown={arm}>
+    <div className="card panel-open relative p-4" onPointerDown={arm} onKeyDown={arm}>
       <span className="eyebrow pointer-events-none absolute left-4 top-[1.15rem] !text-[0.62rem]" aria-hidden="true">
         🔒 For your eyes only
       </span>

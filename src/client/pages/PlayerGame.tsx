@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { NightOption } from '../../shared/engine';
 import type { Ack, CommandInput } from '../../shared/protocol';
@@ -119,6 +119,12 @@ function CheckMark() {
 export function PlayerGame({ view, send, serverNow }: GameProps) {
   const me = view.me!;
   const g = view.game;
+  // Each phase starts at the top (its news and its action are there), not where the last one was scrolled to.
+  const seen = useRef(g?.phaseSeq);
+  useLayoutEffect(() => {
+    if (seen.current !== g?.phaseSeq) window.scrollTo(0, 0);
+    seen.current = g?.phaseSeq;
+  }, [g?.phaseSeq]);
   if (view.status === 'lobby' || !g) return <PlayerLobby view={view} send={send} />;
   const phase = g.phase;
   return (
@@ -303,7 +309,8 @@ function HowToCards() {
   };
   useEffect(() => {
     const id = setInterval(() => {
-      if (!touched.current && document.visibilityState === 'visible') go((at + 1) % HOW_TO.length);
+      // It stops on the last card: going back to the first rewound through all of them.
+      if (!touched.current && at < HOW_TO.length - 1 && document.visibilityState === 'visible') go(at + 1);
     }, 4500);
     return () => clearInterval(id);
   }, [at]);

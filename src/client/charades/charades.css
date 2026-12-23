@@ -112,6 +112,8 @@
 .result-correct .result-big { background: linear-gradient(180deg, #fff6c2, #ffcf3d 50%, #ff8a00); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 rgba(120, 30, 0, 0.5)); }
 .result-miss .result-big { color: #ffb3c1; text-shadow: 0 4px 0 rgba(80, 0, 20, 0.6); animation: wobble 0.9s ease both; }
 @keyframes wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 50% { transform: rotate(3deg); } 75% { transform: rotate(-2deg); } }
+/* 720p TVs: everything a little smaller, so the movie card isn't cut off at the bottom. */
+@media (max-height: 800px) and (min-width: 1000px) { .tv-fit { zoom: 0.88; } }
 .tv-huge { font-size: clamp(3.5rem, 7vw, 7rem); }
 .tv-big { font-size: clamp(2.6rem, 4.5vw, 4.5rem); }
 .movie-card-tv { padding: 1.2rem 2rem 1.4rem; }

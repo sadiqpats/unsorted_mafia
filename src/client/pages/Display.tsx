@@ -259,7 +259,7 @@ function TvGame({ view, serverNow, send }: { view: NonNullable<ReturnType<typeof
           {g.votingProgress && <Progress className="tv-progress w-[clamp(10rem,22vw,16rem)]" done={g.votingProgress.done} total={g.votingProgress.total} label="votes in" />}
           {g.revealProgress && <Progress className="tv-progress w-[clamp(10rem,22vw,16rem)]" done={g.revealProgress.done} total={g.revealProgress.total} label="have seen their role" />}
           <div className="tv-clock-slot">
-            <Timer endsAt={g.phaseEndsAt} opensAt={g.phaseOpensAt} serverNow={serverNow} pausedMs={g.pausedRemainingMs} large silent={g.phase === 'verdict'} />
+            {g.phase !== 'verdict' && <Timer endsAt={g.phaseEndsAt} opensAt={g.phaseOpensAt} serverNow={serverNow} pausedMs={g.pausedRemainingMs} large />}
           </div>
           {send && <TvControls view={view} send={send} />}
         </div>

@@ -37,7 +37,7 @@ export default function CharadesTV() {
       <div className="tv-spotlight right" aria-hidden="true" />
       {!soundOn && (
         <button
-          className="btn btn-marigold fixed bottom-5 right-5 z-50 !min-h-10 text-sm"
+          className="btn btn-marigold !fixed bottom-5 right-5 z-50 !min-h-10 text-sm"
           onClick={() => {
             sounds.unlock();
             setSoundOn(true);
@@ -58,7 +58,7 @@ export default function CharadesTV() {
       </header>
       <div className="marquee-bulbs relative z-10 mt-3" aria-hidden="true" />
 
-      <main className="relative z-10 mt-4 grid gap-6 xl:grid-cols-[1fr_360px]">
+      <main className="tv-fit relative z-10 mt-4 grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-5">
           <Scoreboard view={view} big />
 
@@ -82,7 +82,7 @@ export default function CharadesTV() {
           )}
 
           {view.status === 'playing' && t && (
-            <section className="text-center">
+            <section key={`${t.n}-${t.stage}`} className="anim-fade-up text-center">
               <p className="text-xl font-semibold uppercase tracking-[0.3em] text-[#ffd98a]">
                 Round {t.round} of {view.settings.rounds}
               </p>

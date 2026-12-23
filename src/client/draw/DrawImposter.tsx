@@ -418,7 +418,7 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
       </div>
 
       {game.stage === 'pass' && (
-        <div className="card flex min-h-[60dvh] flex-col items-center justify-center gap-5 p-6 text-center" data-testid="draw-pass">
+        <div className="card panel-open flex min-h-[60dvh] flex-col items-center justify-center gap-5 p-6 text-center" data-testid="draw-pass">
           <ol className="flex flex-wrap justify-center gap-1.5" aria-label="Who has looked">
             {game.players.slice(0, r.size).map((p, i) => (
               <li key={i} className={`h-2 w-2 rounded-full ${i < r.seen ? 'bg-gold' : i === r.seen ? 'bg-bone ring-2 ring-gold/50' : 'bg-white/15'}`} title={p} />
@@ -469,7 +469,7 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
       )}
 
       {game.stage === 'draw' && (
-        <div className="card flex min-h-[55dvh] flex-col items-center justify-center gap-5 p-6 text-center" data-testid="draw-drawing">
+        <div className="card panel-open flex min-h-[55dvh] flex-col items-center justify-center gap-5 p-6 text-center" data-testid="draw-drawing">
           <DrawMark size={110} />
           <p className="brand-title text-4xl font-black">Everyone, draw!</p>
           <p className="text-mute">Then show your drawings, talk it out, and vote on who the imposter is.</p>
@@ -487,7 +487,8 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
             <p className="paper-word !text-4xl">{r.word}</p>
             {game.hints && <p className="mt-2 text-sm text-[#6b5d4c]">Imposter’s hint: {r.hint}</p>}
           </div>
-          <div className="imposter-card stamp-drop p-5 text-center">
+          {/* The word first, a held breath, then the name. */}
+          <div className="imposter-card stamp-drop p-5 text-center" style={{ animationDelay: '1.4s' }}>
             {everyone ? (
               <>
                 <p className="text-6xl" aria-hidden="true">

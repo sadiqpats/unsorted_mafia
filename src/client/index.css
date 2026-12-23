@@ -403,21 +403,22 @@ body.phase-dawn .ambient { opacity: 0.55; }
 .phase-curtain {
   position: fixed;
   inset: 0;
-  z-index: 70;
-  pointer-events: none;
+  z-index: 85; /* over the header, the big moments (66) and the finale (80) */
   display: grid;
   place-items: center;
   overflow: hidden;
   --c: 201, 164, 92;
-  background: radial-gradient(circle at 50% 45%, rgba(14, 12, 14, 0.94), #000 75%);
+  --sky: radial-gradient(circle at 50% 45%, #17120d, #000 75%);
+  background: var(--sky), #000;
   animation: curtain-life 2.2s ease both;
 }
-.curtain-night { --c: 150, 165, 255; }
-.curtain-dawn { --c: 240, 160, 90; }
-.curtain-day { --c: 245, 212, 126; }
-.curtain-vote, .curtain-runoff, .curtain-tie { --c: 224, 71, 63; }
+.curtain-night { --c: 150, 165, 255; --sky: radial-gradient(120% 80% at 50% 0%, #1b2350, #080b1e 55%, #020309); }
+.curtain-dawn { --c: 240, 160, 90; --sky: radial-gradient(130% 75% at 50% 110%, #8a4420, #35183a 50%, #0b0814 85%); }
+.curtain-day { --c: 245, 212, 126; --sky: radial-gradient(130% 85% at 50% 105%, #7a5a22, #2b1d10 55%, #090706 90%); }
+.curtain-vote, .curtain-runoff, .curtain-tie { --c: 224, 71, 63; --sky: radial-gradient(circle at 50% 45%, #47090d, #150305 60%, #050102); }
 .curtain-over { --c: 226, 194, 125; }
-@keyframes curtain-life { 0% { opacity: 0; } 12% { opacity: 1; } 74% { opacity: 1; } 100% { opacity: 0; } }
+/* Solid from the very first frame (fading in showed the news behind it), and it holds stray taps until it lifts. */
+@keyframes curtain-life { 0%, 74% { opacity: 1; pointer-events: auto; } 100% { opacity: 0; pointer-events: none; } }
 /* Letterbox bars slide in like a film. */
 .curtain-bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; box-shadow: 0 0 40px rgba(0, 0, 0, 0.8); }
 .curtain-bar-top { top: 0; animation: bar-top 2.2s cubic-bezier(0.7, 0, 0.2, 1) both; }
@@ -433,6 +434,11 @@ body.phase-dawn .ambient { opacity: 0.55; }
   background: radial-gradient(circle, rgba(var(--c), 0.32) 0%, rgba(var(--c), 0.08) 35%, transparent 65%);
   animation: burst 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+/* The light rises with the sun and comes down with the moon. */
+.curtain-dawn .curtain-burst, .curtain-day .curtain-burst { animation-name: burst-rise; }
+.curtain-night .curtain-burst { animation-name: burst-fall; }
+@keyframes burst-rise { 0% { opacity: 0; transform: translateY(55vh) scale(0.7); } 45% { opacity: 1; } 100% { opacity: 0.8; transform: scale(1.15); } }
+@keyframes burst-fall { 0% { opacity: 0; transform: translateY(-55vh) scale(0.7); } 45% { opacity: 1; } 100% { opacity: 0.8; transform: scale(1.15); } }
 @keyframes burst { 0% { opacity: 0; transform: scale(0.2); } 30% { opacity: 1; } 100% { opacity: 0.6; transform: scale(1.15); } }
 /* A shockwave ring. */
 .curtain-ring {
@@ -492,9 +498,9 @@ body.phase-dawn .ambient { opacity: 0.55; }
 @keyframes twinkle { from { opacity: 0.2; } to { opacity: 1; } }
 
 /* Big public moments flash the whole screen as the news lands. */
-.fx-flash { position: fixed; inset: 0; z-index: 65; pointer-events: none; animation: fx-flash 1.3s ease-out both; }
+.fx-flash { position: fixed; inset: 0; z-index: 84; pointer-events: none; animation: fx-flash 0.9s ease-out both; }
 @keyframes fx-flash { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0; } }
-.fx-blood { background: radial-gradient(ellipse at center, rgba(160, 0, 12, 0.18) 0%, rgba(150, 0, 10, 0.55) 60%, rgba(90, 0, 6, 0.85) 100%); }
+.fx-blood { background: radial-gradient(ellipse at center, transparent 20%, rgba(170, 0, 12, 0.4) 65%, rgba(120, 0, 8, 0.8) 100%); }
 .fx-heal { background: radial-gradient(ellipse at center, rgba(90, 220, 140, 0.25) 0%, rgba(40, 160, 90, 0.35) 55%, rgba(10, 80, 40, 0.5) 100%); }
 .fx-gold { background: radial-gradient(ellipse at center, rgba(255, 240, 200, 0.45) 0%, rgba(226, 194, 125, 0.35) 45%, rgba(120, 90, 30, 0.45) 100%); }
 .fx-hush { background: radial-gradient(ellipse at center, rgba(150, 110, 230, 0.2) 0%, rgba(90, 60, 170, 0.4) 60%, rgba(30, 15, 70, 0.6) 100%); }
@@ -505,6 +511,10 @@ body.phase-dawn .ambient { opacity: 0.55; }
 /* Kill: the page jolts (moves with `left`, so fixed overlays aren't displaced). */
 body.fx-shake #root { position: relative; animation: fx-shake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
 @keyframes fx-shake { 10%, 90% { left: -2px; } 20%, 80% { left: 4px; } 30%, 50%, 70% { left: -7px; } 40%, 60% { left: 7px; } 100% { left: 0; } }
+
+/* A big moment covers the page, so it takes the jolt itself (`translate`: its transform holds the fit). */
+body.fx-shake .moments-body { animation: fx-jolt 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+@keyframes fx-jolt { 10%, 90% { translate: -3px 1px; } 20%, 80% { translate: 6px -2px; } 30%, 50%, 70% { translate: -11px 3px; } 40%, 60% { translate: 11px -3px; } }
 
 /* News lines arrive one after another */
 .news-line { animation: fade-up 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -524,8 +534,8 @@ body.fx-shake #root { position: relative; animation: fx-shake 0.55s cubic-bezier
 @keyframes news-glow-in { 0% { opacity: 0; transform: translateY(8px); filter: brightness(2); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; filter: none; } }
 
 /* Confetti: bursts up and out from the top-centre, then tumbles down past the bottom. */
-.confetti { position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; }
-.confetti span { position: absolute; left: 50%; top: 28%; opacity: 0; animation: confetti-fly 3s cubic-bezier(0.15, 0.6, 0.35, 1) both; }
+.confetti { position: fixed; inset: 0; z-index: 81; pointer-events: none; overflow: hidden; }
+.confetti span { position: absolute; left: 50%; top: 28%; opacity: 0; animation: confetti-fly 3s cubic-bezier(0.15, 0.6, 0.35, 1) forwards; } /* unseen until its burst */
 @keyframes confetti-fly {
   0% { opacity: 1; transform: translate(-50%, 0) rotate(0deg) scale(0.6); }
   25% { opacity: 1; transform: translate(calc(-50% + var(--x)), var(--y)) rotate(calc(var(--r) * 0.4)) scale(1); }
@@ -596,9 +606,10 @@ body.fx-shake #root { position: relative; animation: fx-shake 0.55s cubic-bezier
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh;
   padding: 4vh 4vw 6vh;
   background: radial-gradient(ellipse at 50% 40%, #2a0c0e, #050304 72%);
-  animation: spot-in 0.5s ease both;
 }
-@keyframes spot-in { from { opacity: 0; } to { opacity: 1; } }
+/* No fade-in: it goes up behind the curtain (or over the vote at once), or the result shows through. */
+.moments-out { animation: moments-out 0.22s ease-in both; }
+@keyframes moments-out { to { opacity: 0; transform: scale(1.04); } }
 .moments-phone { z-index: 66; padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); gap: 18px; justify-content: safe center; background: radial-gradient(ellipse at 50% 35%, #2a0c0e, #050304 75%); }
 .moments-phone .moments-cards { gap: 8vw; }
 .moments-clock { position: absolute; top: 3vh; right: 3vw; }
@@ -636,10 +647,10 @@ body.fx-shake #root { position: relative; animation: fx-shake 0.55s cubic-bezier
 .mc-drop { position: absolute; top: 0; width: calc(var(--w) * 0.04); height: calc(var(--w) * 0.06); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: #b0000f; opacity: 0; box-shadow: 0 0 6px rgba(150,0,0,0.6); }
 
 .mc-killed .mc-knife, .mc-voted .mc-knife { animation: mc-knife 0.5s cubic-bezier(0.6,0,0.4,1) calc(var(--d) + 0.8s) both; }
-@keyframes mc-knife { 0% { opacity: 1; transform: translateX(-70%) rotate(-4deg); } 100% { opacity: 1; transform: translateX(calc(var(--w) * 1.1)) rotate(2deg); } }
+@keyframes mc-knife { 0% { opacity: 0; transform: translateX(-110%) rotate(-4deg); } 15%, 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(calc(var(--w) * 1.2)) rotate(2deg); } }
 .mc-killed .mc-cut, .mc-voted .mc-cut { animation: mc-cut 0.45s ease-out calc(var(--d) + 0.85s) both, mc-cut-fade 0.6s ease calc(var(--d) + 1.6s) forwards; }
 @keyframes mc-cut { to { transform: scaleX(1); } }
-@keyframes mc-cut-fade { to { opacity: 0.35; } }
+@keyframes mc-cut-fade { to { opacity: 0; } }
 .mc-killed .mc-top, .mc-voted .mc-top { animation: mc-top-off 0.8s cubic-bezier(0.3,0,0.2,1) calc(var(--d) + 1.35s) both; }
 .mc-killed .mc-bottom, .mc-voted .mc-bottom { animation: mc-bot-off 0.9s cubic-bezier(0.3,0,0.2,1) calc(var(--d) + 1.35s) both; }
 @keyframes mc-top-off { to { transform: translate(-7%, -11%) rotate(-7deg); } }
@@ -726,7 +737,8 @@ body.fx-shake #root { position: relative; animation: fx-shake 0.55s cubic-bezier
 @keyframes fin-wait { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Confirmation pop + check draw */
-@keyframes pop-in { 0% { transform: scale(0.85); opacity: 0; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
+/* `scale`, not transform: a tilted card keeps its tilt. */
+@keyframes pop-in { 0% { scale: 0.85; opacity: 0; } 60% { scale: 1.04; opacity: 1; } 100% { scale: 1; } }
 .anim-pop { animation: pop-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
 .check-draw path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw-in 0.5s ease 0.1s forwards; }
 
@@ -1079,9 +1091,9 @@ p { text-wrap: pretty; }
 .vc-pip { display: inline-grid; place-items: center; width: clamp(1.15rem, 3.2vh, 2rem); height: clamp(1.15rem, 3.2vh, 2rem); border-radius: 50%; font-size: clamp(0.5rem, 1.3vh, 0.8rem); font-weight: 800; color: #1a0d0e; background: radial-gradient(circle at 35% 30%, #ffe6a8, #c9a45c); box-shadow: 0 0 10px rgba(226, 194, 125, 0.45); opacity: 0; animation: vc-pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .vc-row:first-child .vc-pip { background: radial-gradient(circle at 35% 30%, #ffb3a8, #d0392f); color: #fff; box-shadow: 0 0 10px rgba(224, 71, 63, 0.55); }
 @keyframes vc-pop { from { opacity: 0; transform: translateY(-14px) scale(0.3); } to { opacity: 1; transform: none; } }
-.vc-num { font-family: var(--font-display); font-size: clamp(1.1rem, 3.4vh, 2rem); color: #e2c27d; font-variant-numeric: tabular-nums; }
+.vc-num { font-family: var(--font-display); font-size: clamp(1.1rem, 3.4vh, 2rem); color: #e2c27d; font-variant-numeric: tabular-nums; animation: vc-pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .moments-phone .vc { gap: 6px; }
-.reduce-motion .vc-pip { animation: none; opacity: 1; }
+.reduce-motion .vc-pip, .reduce-motion .vc-num { animation: none; opacity: 1; }
 
 /* ---------- Big moments: one block that always fits the screen ---------- */
 .moments-body { --fit: 1; display: flex; flex-direction: column; align-items: center; gap: 3vh; width: 100%; transform: scale(var(--fit)); transform-origin: center center; }
@@ -1103,6 +1115,15 @@ p { text-wrap: pretty; }
 .btn .ic, .chip .ic { margin-inline: 0.05em; }
 /* A soft press on choices (CSS, so nothing moves while a choice is being aimed at). */
 .choice-tile:active:not(:disabled) { transform: scale(0.97); transition-duration: 0.06s; }
+/* The secret panel eases open (the same for every role). */
+.panel-open { animation: panel-open 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+@keyframes panel-open { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+/* Pages fade in (opacity only: a transform here would trap the full-screen layers). */
+.page-in { animation: page-in 0.3s ease-out backwards; }
+@keyframes page-in { from { opacity: 0; } }
+/* Toasts come and go softly (3.5 s in ToastProvider). */
+.toast { animation: fade-up 0.35s ease backwards, toast-out 0.3s ease-in 3.2s forwards; }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
 /* Pop-ups: the backdrop fades in and the card springs up (pure CSS, no extra download). */
 .modal-scrim { animation: modal-scrim 0.16s ease-out both; }
 .modal-card { animation: modal-card 0.34s cubic-bezier(0.2, 1.25, 0.35, 1) both; }

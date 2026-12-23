@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import type { ClientView } from '../../shared/view-types';
 import { phoneQuiet, useFx, usePrefs } from '../lib/prefs';
 import { revealPlan } from '../lib/reveal';
@@ -207,14 +208,15 @@ export function usePhaseFx(view: ClientView | null) {
   }, [g?.phase]);
   useEffect(() => () => document.body.classList.remove('phase-dawn', 'phase-night', 'phase-day', 'phase-over', 'phase-lobby', 'night-mode'), []);
 
-  useEffect(() => {
+  // Before the new screen is painted: the curtain must already cover it, or it gives the news away.
+  useLayoutEffect(() => {
     if (!view) return;
     const firstSeen = lastSeq.current === null;
     const fresh = firstSeen ? [] : view.feed.filter((e) => e.seq > (lastSeq.current ?? 0) && e.tag);
     lastSeq.current = feedTop;
     const phaseChanged = !!g && last.current !== null && last.current !== key;
     const firstPhase = !!g && last.current === null;
-    if (g) last.current = key;
+    last.current = key; // the lobby counts too (-1), so the very first deal gets its curtain
     if (firstPhase || (!phaseChanged && !fresh.length)) return; // don't replay when (re)joining
 
     const later = (sec: number, fn: () => void) => timers.current.push(setTimeout(fn, sec * 1000));
@@ -284,7 +286,7 @@ export function usePhaseFx(view: ClientView | null) {
       revealUntil.current = Date.now() + plan.end * 1000;
       later(plan.end, () => wantRef.current && !music.playing && music.start());
     }
-  }, [key, feedTop]);
+  }, [key, feedTop, !view]);
 
   return scene;
 }
@@ -296,7 +298,8 @@ const PARTICLES: Record<Scene, number> = { dawn: 14, night: 22, day: 14, vote: 1
 
 export function PhaseCurtain({ scene }: { scene: CurtainScene | null }) {
   const { prefs } = usePrefs();
-  return (
+  // On <body>: inside the page it was trapped under the header and the finale.
+  return createPortal(
     <>
       <FxLayer />
       {scene && !prefs.reduceMotion && (
@@ -321,7 +324,8 @@ export function PhaseCurtain({ scene }: { scene: CurtainScene | null }) {
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 }
 

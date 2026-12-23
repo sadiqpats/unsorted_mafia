@@ -69,7 +69,7 @@ export function Shell({ children, right, wide = false }: { children: ReactNode; 
           </div>
         </div>
       </header>
-      <main className={`relative z-10 mx-auto px-4 pb-16 pt-5 ${wide ? 'max-w-7xl' : 'max-w-3xl'}`}>{children}</main>
+      <main className={`page-in relative z-10 mx-auto px-4 pb-16 pt-5 ${wide ? 'max-w-7xl' : 'max-w-3xl'}`}>{children}</main>
     </div>
   );
 }
@@ -238,21 +238,27 @@ export function OfflineBanner({ status }: { status: ConnStatus }) {
 
 // ------------------------------------------------------------------ settings toggles
 
-/** 🏠 Home: back to this game's menu, or to the Unsorted main menu with every game. */
-export function HomeMenu({ game }: { game: 'mafia' | 'charades' }) {
-  const [open, setOpen] = useState(false);
+/** Closes an open menu on a tap outside it or on Escape. */
+function useDismiss(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', close);
+    const outside = (e: Event) => !ref.current?.contains(e.target as Node) && close();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', esc);
     return () => {
-      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', esc);
     };
   }, [open]);
+  return ref;
+}
+
+/** 🏠 Home: back to this game's menu, or to the Unsorted main menu with every game. */
+export function HomeMenu({ game }: { game: 'mafia' | 'charades' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
   const items: [string, string, string][] =
     game === 'mafia'
       ? [
@@ -287,14 +293,15 @@ export function HomeMenu({ game }: { game: 'mafia' | 'charades' }) {
 export function PrefsMenu() {
   const { prefs, set } = usePrefs();
   const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
   return (
-    <div className="relative">
+    <div className="relative" ref={ref}>
       <button className="btn btn-ghost !min-h-10 !px-3 !py-1.5 text-sm" aria-expanded={open} aria-label="Display and sound settings" onClick={() => setOpen((o) => !o)}>
         {prefs.muted ? <VolumeX className="ic" aria-hidden /> : <Volume2 className="ic" aria-hidden />}
         <span className="sr-only sm:not-sr-only">Settings</span>
       </button>
       {open && (
-        <div className="card absolute right-0 z-50 mt-2 w-64 space-y-1 p-3 text-sm" role="dialog" aria-label="Device settings">
+        <div className="card home-menu anim-pop absolute right-0 z-50 mt-2 w-64 space-y-1 p-3 text-sm" role="dialog" aria-label="Device settings">
           <Toggle label="Sound effects" checked={!prefs.muted} onChange={(v) => set({ muted: !v })} />
           {!prefs.muted && (
             <label className="flex min-h-11 items-center justify-between gap-3 px-2">
@@ -417,7 +424,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[90] flex flex-col items-center gap-2 px-4" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} role={t.tone === 'error' ? 'alert' : 'status'} className={`anim-fade-up rounded-xl border px-4 py-2.5 text-sm shadow-xl ${t.tone === 'error' ? 'border-ember/60 bg-blood text-bone' : 'border-gold/40 bg-smoke text-bone'}`}>
+          <div key={t.id} role={t.tone === 'error' ? 'alert' : 'status'} className={`toast rounded-xl border px-4 py-2.5 text-sm shadow-xl ${t.tone === 'error' ? 'border-ember/60 bg-blood text-bone' : 'border-gold/40 bg-smoke text-bone'}`}>
             {t.msg}
           </div>
         ))}

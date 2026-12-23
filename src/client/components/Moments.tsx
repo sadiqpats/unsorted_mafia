@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { roleTitle } from '../../shared/roles';
 import type { ClientView, PublicPlayer } from '../../shared/view-types';
 import { serverUrl } from '../lib/server';
+import { usePrefs } from '../lib/prefs';
+import { cardDelays, MOMENT_AT } from '../lib/reveal';
 
 /**
  * The big public moments, on the TV and on every phone:
@@ -15,22 +17,26 @@ import { serverUrl } from '../lib/server';
 
 export type MomentKind = 'killed' | 'voted' | 'revived' | 'silenced';
 export type MomentCardData = { id: string; kind: MomentKind };
-export type Moment = { key: number; title: string; cards: MomentCardData[]; note: string | null; mafiaLeft: number | null; seconds: number; superpower?: boolean; sticky?: boolean; tally?: VoteRow[] };
+export type Moment = { key: number; title: string; cards: MomentCardData[]; note: string | null; mafiaLeft: number | null; seconds: number; superpower?: boolean; sticky?: boolean; tally?: VoteRow[]; delays: number[]; leaving?: boolean };
 /** One row of the vote count: who got how many votes (and, when votes are public, from whom). */
 export type VoteRow = { id: string; weight: number; voters: string[] };
 
+/** How long a moment takes to fade away (.moments-out in index.css). */
+const LEAVE_MS = 220;
+
 /** Watches the game for a new Day or a vote result and returns the moment to show (or null). */
-export function useMoments(view: ClientView | null, { startDelayMs = 1900, maxSeconds = 60, sticky = false }: { startDelayMs?: number; maxSeconds?: number; sticky?: boolean } = {}): Moment | null {
+export function useMoments(view: ClientView | null, { maxSeconds = 60, sticky = false }: { maxSeconds?: number; sticky?: boolean } = {}): Moment | null {
   const [moment, setMoment] = useState<Moment | null>(null);
+  const { prefs } = usePrefs();
   const prev = useRef<{ phase: string; key: number } | null>(null);
   const g = view?.game ?? null;
   const key = g?.phaseSeq ?? -1;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!g || !view) return;
     const before = prev.current;
     prev.current = { phase: g.phase, key };
     if (!before || before.key === key) return; // first sight (or a reload): no replay
-    let next: Omit<Moment, 'key'> | null = null;
+    let next: Omit<Moment, 'key' | 'delays'> | null = null;
     const m = g.lastMorning;
     if (g.phase === 'discussion' && before.phase === 'night' && m && m.round === g.round) {
       const cards: MomentCardData[] = [
@@ -69,20 +75,22 @@ export function useMoments(view: ClientView | null, { startDelayMs = 1900, maxSe
     // A phone keeps it up until it is tapped (or the phase moves on), but only in the phases with
     // nothing to do. At Dawn and Night the clock is running: their panels must never stay covered.
     const stay = sticky && (g.phase === 'discussion' || g.phase === 'verdict');
-    const s = { ...next, seconds: Math.min(next.seconds, maxSeconds), sticky: stay };
-    const delay = g.phase === 'verdict' ? 0 : startDelayMs; // no curtain before the vote result
-    const show = setTimeout(() => setMoment({ ...s, key }), delay);
-    const hide = stay ? undefined : setTimeout(() => setMoment((cur) => (cur?.key === key ? null : cur)), delay + s.seconds * 1000);
-    return () => {
-      clearTimeout(show);
-      clearTimeout(hide);
-    };
+    // It goes up while the curtain is still solid, so the screen behind never shows the news first.
+    // No curtain (the vote result, reduced motion): it goes up at once.
+    const calm = prefs.reduceMotion || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const mountAt = g.phase === 'verdict' || calm ? 0 : MOMENT_AT;
+    const s: Moment = { ...next, key, seconds: Math.min(next.seconds, maxSeconds), sticky: stay, delays: cardDelays(g.news, next.cards.map((c) => c.kind), mountAt) };
+    // After a vote the next phase takes over; the extra moment keeps a bare "Verdict 0:00" from peeking out.
+    const endAt = (mountAt + s.seconds + (g.phase === 'verdict' ? 1.5 : 0)) * 1000;
+    const timers = stay
+      ? []
+      : [setTimeout(() => setMoment((cur) => (cur?.key === key ? { ...cur, leaving: true } : cur)), endAt), setTimeout(() => setMoment((cur) => (cur?.key === key ? null : cur)), endAt + LEAVE_MS)];
+    if (mountAt) timers.push(setTimeout(() => setMoment(s), mountAt * 1000));
+    else setMoment(s);
+    return () => timers.forEach(clearTimeout);
   }, [key]);
-  // A new phase (or the end of the game) clears it at once.
-  useEffect(() => {
-    if (moment && moment.key !== key) setMoment(null);
-  }, [key]);
-  return moment;
+  // A new phase (or the end of the game) clears it at once: the curtain is already up.
+  return moment && moment.key === key ? moment : null;
 }
 
 const LABEL: Record<MomentKind, string> = {
@@ -193,8 +201,10 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
           : 'min(26vw, 17vh)';
   // The vote count plays first (a pip every 0.14 s, at most ~2 s), then the cards.
   const pips = moment.tally?.reduce((s, r) => s + Math.min(r.weight, 12), 0) ?? 0;
-  const tallyTime = moment.tally ? Math.min(2, 0.5 + pips * 0.14) : 0;
-  const countDelay = tallyTime + 0.4 + n * 0.45 + (n ? 2.2 : 0.3);
+  const firstCard = moment.delays[0] ?? 2;
+  const tallyTime = moment.tally ? Math.min(Math.max(0.8, firstCard), 0.5 + pips * 0.14) : 0;
+  const cardAt = (i: number) => moment.delays[i] + Math.max(0, tallyTime - firstCard);
+  const countDelay = n ? cardAt(n - 1) + 2.3 : tallyTime + 0.7;
   // On the TV everything must fit one screen: shrink the whole moment until nothing is cut off.
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -214,7 +224,7 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
     return () => window.removeEventListener('resize', fit);
   }, [variant, moment.key]);
   return (
-    <div ref={box} className={`moments moments-${variant} ${moment.superpower ? 'moments-super' : ''}`} role="status" aria-live="polite" data-testid={variant === 'tv' ? 'tv-spotlight' : 'phone-moment'} onClick={onClose}>
+    <div ref={box} className={`moments moments-${variant} ${moment.superpower ? 'moments-super' : ''} ${moment.leaving ? 'moments-out' : ''}`} role="status" aria-live="polite" data-testid={variant === 'tv' ? 'tv-spotlight' : 'phone-moment'} onClick={onClose}>
       {clock && <div className="moments-clock">{clock}</div>}
       <div ref={body} className="moments-body">
       {moment.superpower && (
@@ -230,13 +240,14 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
         {n > 0 && (
           <div className="moments-cards">
             {moment.cards.map((c, i) => (
-              <MomentCard key={c.id + c.kind} view={view} card={c} width={width} delay={tallyTime + 0.35 + i * 0.45} />
+              <MomentCard key={c.id + c.kind} view={view} card={c} width={width} delay={cardAt(i)} />
             ))}
           </div>
         )}
         {moment.mafiaLeft !== null && <MafiaCountCard count={moment.mafiaLeft} delay={countDelay} />}
       </div>
-      {moment.note && <p className="moments-note">{moment.note}</p>}
+      {/* Never before the cards or the votes it sums up. */}
+      {moment.note && <p className="moments-note" style={{ animationDelay: `${n ? cardAt(n - 1) + 1.4 : tallyTime + 0.6}s` }}>{moment.note}</p>}
       {variant === 'phone' && <p className="moments-tap">👆 Tap anywhere to continue</p>}
       </div>
       {!moment.sticky && <span className="moments-bar" style={{ ['--secs' as string]: `${moment.seconds}s` }} aria-hidden="true" />}
@@ -247,12 +258,15 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
 
 /** The vote count: each row fills with its votes, one pip at a time, the leader last to finish. */
 function VoteCount({ rows, view, step }: { rows: VoteRow[]; view: ClientView; step: number }) {
-  let k = 0;
+  // The leader's row comes first on screen but fills last, and each total lands with its last vote.
+  const size = (r: VoteRow) => Math.min(Math.round(r.weight), 12);
+  const startOf = (i: number) => rows.slice(i + 1).reduce((s, r) => s + size(r), 0);
   return (
     <ul className="vc" data-testid="vote-count" aria-label="Vote count">
-      {rows.map((r) => {
+      {rows.map((r, row) => {
         const p = view.players.find((x) => x.id === r.id);
-        const count = Math.min(Math.round(r.weight), 12);
+        const count = size(r);
+        const at = (i: number) => `${(0.3 + (startOf(row) + i) * step).toFixed(2)}s`;
         return (
           <li key={r.id} className="vc-row">
             <span className="vc-name">{p ? p.name : 'No one'}</span>
@@ -260,13 +274,13 @@ function VoteCount({ rows, view, step }: { rows: VoteRow[]; view: ClientView; st
               {Array.from({ length: count }, (_, i) => {
                 const voter = view.players.find((x) => x.id === r.voters[i]);
                 return (
-                  <span key={i} className="vc-pip" style={{ animationDelay: `${(0.3 + k++ * step).toFixed(2)}s` }} title={voter?.name}>
+                  <span key={i} className="vc-pip" style={{ animationDelay: at(i) }} title={voter?.name}>
                     {voter ? initials(voter.name) : ''}
                   </span>
                 );
               })}
             </span>
-            <span className="vc-num">{r.weight}</span>
+            <span className="vc-num" style={{ animationDelay: at(count) }}>{r.weight}</span>
           </li>
         );
       })}
@@ -277,10 +291,16 @@ function VoteCount({ rows, view, step }: { rows: VoteRow[]; view: ClientView; st
 /** On a phone: the same moment. It stays until a tap anywhere closes it, so nobody misses it. */
 export function PhoneMoments({ view }: { view: ClientView }) {
   const moment = useMoments(view, { maxSeconds: 8, sticky: true });
+  const [closing, setClosing] = useState<number | null>(null);
   const [closed, setClosed] = useState<number | null>(null);
+  useEffect(() => {
+    if (closing === null) return;
+    const t = setTimeout(() => setClosed(closing), LEAVE_MS);
+    return () => clearTimeout(t);
+  }, [closing]);
   if (!moment || closed === moment.key) return null;
   // On <body>, over the header too: "tap anywhere" must never land on the Home button underneath.
-  return createPortal(<MomentsOverlay key={moment.key} moment={moment} view={view} variant="phone" onClose={() => setClosed(moment.key)} />, document.body);
+  return createPortal(<MomentsOverlay key={moment.key} moment={closing === moment.key ? { ...moment, leaving: true } : moment} view={view} variant="phone" onClose={() => setClosing(moment.key)} />, document.body);
 }
 
 /** Golden sparks drifting up behind a revival. */
