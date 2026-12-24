@@ -134,6 +134,8 @@ export interface Verdict {
   round: number;
   eliminatedId: string | null;
   tie: boolean;
+  /** Who shared the most votes (public: the announcement names them). */
+  tied?: string[];
   runoff: boolean;
   /** target id (or 'abstain') -> weighted total */
   tally: Record<string, number>;

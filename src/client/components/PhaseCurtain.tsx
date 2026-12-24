@@ -7,7 +7,7 @@ import { finale, finaleNews } from '../lib/finale';
 import { music } from '../lib/sound';
 import type { EventTag } from '../../shared/types';
 
-type Scene = 'dawn' | 'night' | 'day' | 'vote' | 'runoff' | 'tie' | 'over' | 'reveal';
+type Scene = 'dawn' | 'night' | 'day' | 'vote' | 'over' | 'reveal';
 
 const EMBLEM: Record<Scene, ReactElement> = {
   dawn: (
@@ -43,18 +43,6 @@ const EMBLEM: Record<Scene, ReactElement> = {
       <path d="M29 23h6M29 27h4" opacity="0.6" />
     </>
   ),
-  runoff: (
-    <>
-      <path d="M32 12v40M20 52h24M14 22h36" />
-      <path d="M14 22l-6 14a6 6 0 0 0 12 0zM50 22l-6 14a6 6 0 0 0 12 0z" />
-    </>
-  ),
-  tie: (
-    <>
-      <path d="M32 12v40M20 52h24M14 22h36" />
-      <path d="M14 22l-6 14a6 6 0 0 0 12 0zM50 22l-6 14a6 6 0 0 0 12 0z" />
-    </>
-  ),
   over: (
     <>
       <path d="M20 50c-10-8-12-22-4-32M44 50c10-8 12-22 4-32" />
@@ -75,8 +63,6 @@ const TITLE: Record<Scene, string> = {
   night: 'Night Falls',
   day: 'Day Breaks',
   vote: 'Time to Vote',
-  runoff: 'Runoff Vote',
-  tie: 'A Tie',
   over: 'The End',
   reveal: 'Your Role Awaits',
 };
@@ -87,8 +73,6 @@ const TITLE_BW: Record<Scene, string> = {
   night: 'Raat Ho Gayi',
   day: 'Din Nikal Aaya',
   vote: 'Faisla Karo!',
-  runoff: 'Phir Se Vote',
-  tie: 'Barabar Ki Takkar',
   over: 'Picture Khatam',
   reveal: 'Aapka Kirdaar',
 };
@@ -231,15 +215,15 @@ export function usePhaseFx(view: ClientView | null) {
       if (g.phase === 'prenight') s = 'dawn';
       else if (g.phase === 'night') s = 'night';
       else if (g.phase === 'discussion') s = 'day';
-      else if (g.phase === 'voting') s = g.runoff ? 'runoff' : 'vote';
-      else if (g.phase === 'verdict' && g.pendingTie) s = 'tie'; // the plain pause after a vote has no curtain: its cards are the moment
+      // A tie (a runoff, or waiting for the host) and the pause after a vote have no curtain: their cards are the moment.
+      else if (g.phase === 'voting' && !g.runoff) s = 'vote';
       else if (g.phase === 'game_over') s = lead ? 'day' : 'over';
       else if (g.phase === 'reveal') s = 'reveal';
       if (s) {
         if (s === 'dawn') play('dawn');
         if (s === 'night') play('night');
         if (s === 'day') play('day');
-        if (s === 'runoff' || s === 'vote') play('tension');
+        if (s === 'vote') play('tension');
         buzz(s === 'over' ? [80, 60, 80, 60, 160] : [60]);
         setScene({ scene: s, sub: s === 'over' || s === 'reveal' ? '' : `Round ${g.round}`, key, bw: !!view.settings.bollywood });
         later(2.2, () => setScene(null));
@@ -283,7 +267,7 @@ export function usePhaseFx(view: ClientView | null) {
       later(phaseChanged ? plan.at(i) : i * 1.4, () => {
         if (cue) play(cue);
         if (flash && !prefs.reduceMotion) fxFlash(flash);
-        if (n.tag === 'kill' || n.tag === 'voteout') buzz([40, 30, 120]);
+        if (n.tag === 'kill' || n.tag === 'voteout' || n.tag === 'tie' || n.tag === 'runoff') buzz([40, 30, 120]);
       });
     });
 
@@ -300,7 +284,7 @@ export function usePhaseFx(view: ClientView | null) {
 type CurtainScene = { scene: Scene; sub: string; key: number; bw?: boolean };
 
 /** Per-scene sparkle: stars at night, sun motes at dawn/day, embers for a vote, gold at the end. */
-const PARTICLES: Record<Scene, number> = { dawn: 14, night: 22, day: 14, vote: 16, runoff: 16, tie: 12, over: 26, reveal: 10 };
+const PARTICLES: Record<Scene, number> = { dawn: 14, night: 22, day: 14, vote: 16, over: 26, reveal: 10 };
 
 export function PhaseCurtain({ scene }: { scene: CurtainScene | null }) {
   const { prefs } = usePrefs();

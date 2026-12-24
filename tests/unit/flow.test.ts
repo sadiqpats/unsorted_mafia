@@ -80,7 +80,7 @@ describe('voting rules', () => {
     g.goToVoting();
     tieVotes(g);
     expect(g.room.game!.phase).toBe('night'); // straight on to the next round
-    expect(g.room.game!.lastVerdict).toMatchObject({ tie: true, eliminatedId: null });
+    expect(g.room.game!.lastVerdict).toMatchObject({ tie: true, tied: expect.arrayContaining(['p0', 'p1']), eliminatedId: null });
     expect(g.room.players.every((p) => p.alive)).toBe(true);
   });
 

@@ -7,8 +7,8 @@ const DRAMATIC = new Set<EventTag>(['superpower', 'kill', 'revive', 'voteout', '
 export const MOMENT_AT = 1.2;
 
 /** Seconds from a card's entrance to its impact: the knife's cut, the glow, the tape (see .mc-* in index.css). */
-export const IMPACT = { killed: 1.15, voted: 1.15, revived: 1.25, silenced: 0.95 } as const;
-const TAG = { killed: 'kill', voted: 'voteout', revived: 'revive', silenced: 'silence' } as const;
+export const IMPACT = { killed: 1.15, voted: 1.15, revived: 1.25, silenced: 0.95, tied: 0.9 } as const;
+const TAG = { killed: 'kill', voted: 'voteout', revived: 'revive', silenced: 'silence', tied: 'tie' } as const;
 
 /**
  * When each news line of a fresh phase lands (seconds after the phase starts). The sounds, the flash,

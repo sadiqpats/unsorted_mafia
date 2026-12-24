@@ -10,7 +10,7 @@
 import { ABILITIES, BOLLYWOOD, ROLES, ROLE_ORDER, isKiller, isMafiaTeam, roleAlignment, roleTitle, themeText, type AbilityDef } from './roles';
 import { analyzeDistribution, suggestDistribution } from './distribution';
 import { groupsThisDay, makeGroups } from './groups';
-import { MAX_PLAYERS, defaultSettings, fillTemplate, mergeSettings, type Settings, type SettingsPatch } from './settings';
+import { MAX_PLAYERS, TIE_SECONDS, defaultSettings, fillTemplate, mergeSettings, type Settings, type SettingsPatch } from './settings';
 import type { EventTag, Game, LogEntry, MorningReport, NightAction, Phase, Player, Room, Verdict, WinResult } from './types';
 
 export interface Rng {
@@ -1418,12 +1418,15 @@ export function resolveVotes(room: Room, now: number) {
   }
   if (leaders.length > 1) {
     verdict.tie = true;
+    verdict.tied = leaders;
     const names = leaders.map((id) => getPlayer(room, id).name).join(' and ');
     if (s.tieRule === 'runoff' && !g.day.runoffUsed) {
       g.day.runoffUsed = true;
       g.lastVerdict = verdict;
       addLog(room, now, 'verdict', `It's a tie between ${names}. A runoff vote begins.`, 'public', 'runoff');
       startDay(room, now, leaders);
+      // The tie is on every screen first: the vote keeps its full time after it.
+      if (g.phaseEndsAt !== null) g.phaseEndsAt += TIE_SECONDS * 1000;
       return;
     }
     if (s.tieRule === 'host') {
@@ -1435,7 +1438,7 @@ export function resolveVotes(room: Room, now: number) {
       return;
     }
     g.lastVerdict = verdict;
-    addLog(room, now, 'verdict', `It's a tie between ${names}. ${s.announcements.noElimination}`, 'public', 'spared');
+    addLog(room, now, 'verdict', `It's a tie between ${names}. ${s.announcements.noElimination}`, 'public', 'tie');
     afterVote(room, now);
     return;
   }

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { roleTitle } from '../../shared/roles';
+import { TIE_SECONDS } from '../../shared/settings';
 import type { ClientView, PublicPlayer } from '../../shared/view-types';
 import { serverUrl } from '../lib/server';
 import { usePrefs } from '../lib/prefs';
@@ -11,13 +12,14 @@ import { cardDelays, MOMENT_AT } from '../lib/reveal';
  *  - the Day begins: everyone hit in the night gets a card — killed (a knife slashes the card in
  *    two, with blood), brought back (the pieces join again in gold), silenced (tape across it);
  *  - after the vote: the player voted out gets the knife; after an even round, a flash card
- *    shows how many Mafia are still alive.
+ *    shows how many Mafia are still alive;
+ *  - a tied vote: the tied players' faces clash ("VS"), everyone else's votes underneath.
  * Public information only — exactly what the announcements say.
  */
 
-export type MomentKind = 'killed' | 'voted' | 'revived' | 'silenced';
-export type MomentCardData = { id: string; kind: MomentKind };
-export type Moment = { key: number; title: string; cards: MomentCardData[]; note: string | null; mafiaLeft: number | null; seconds: number; superpower?: boolean; sticky?: boolean; tally?: VoteRow[]; delays: number[]; leaving?: boolean };
+export type MomentKind = 'killed' | 'voted' | 'revived' | 'silenced' | 'tied';
+export type MomentCardData = { id: string; kind: MomentKind; /** Votes, when the count is public. */ votes?: number };
+export type Moment = { key: number; title: string; cards: MomentCardData[]; note: string | null; mafiaLeft: number | null; seconds: number; superpower?: boolean; tie?: boolean; sticky?: boolean; tally?: VoteRow[]; delays: number[]; leaving?: boolean };
 /** One row of the vote count: who got how many votes (and, when votes are public, from whom). */
 export type VoteRow = { id: string; weight: number; voters: string[] };
 
@@ -28,13 +30,13 @@ const LEAVE_MS = 220;
 export function useMoments(view: ClientView | null, { maxSeconds = 60, sticky = false }: { maxSeconds?: number; sticky?: boolean } = {}): Moment | null {
   const [moment, setMoment] = useState<Moment | null>(null);
   const { prefs } = usePrefs();
-  const prev = useRef<{ phase: string; key: number } | null>(null);
+  const prev = useRef<{ phase: string; key: number; tie: boolean } | null>(null);
   const g = view?.game ?? null;
   const key = g?.phaseSeq ?? -1;
   useLayoutEffect(() => {
     if (!g || !view) return;
     const before = prev.current;
-    prev.current = { phase: g.phase, key };
+    prev.current = { phase: g.phase, key, tie: !!g.pendingTie };
     if (!before || before.key === key) return; // first sight (or a reload): no replay
     let next: Omit<Moment, 'key' | 'delays'> | null = null;
     const m = g.lastMorning;
@@ -58,28 +60,40 @@ export function useMoments(view: ClientView | null, { maxSeconds = 60, sticky = 
     } else if (g.phase === 'night' && before.phase === 'prenight' && g.lastDawn && g.lastDawn.round === g.round && g.lastDawn.revived.length) {
       // Someone came back at Dawn: their card rises from the dead, for 5 seconds.
       next = { title: 'Back from the dead!', cards: g.lastDawn.revived.map((id) => ({ id, kind: 'revived' as const })), note: null, mafiaLeft: null, seconds: 5 };
-    } else if ((before.phase === 'voting' || (before.phase === 'verdict' && g.phase === 'verdict')) && g.lastVerdict && (g.phase === 'verdict' ? !g.pendingTie : g.phase === 'prenight' || g.phase === 'night')) {
+    } else if ((before.phase === 'voting' || before.tie) && g.lastVerdict && (g.phase === 'verdict' || g.phase === 'prenight' || g.phase === 'night' || (g.phase === 'voting' && g.runoff))) {
       const v = g.lastVerdict;
       const left = g.mafiaLeft && g.mafiaLeft.round === v.round ? g.mafiaLeft.count : null;
       // Exactly as long as the pause on the result (8 s by default) — never longer.
       const secs = Math.max(3, view.settings.verdictSeconds || 8);
       // The count, when the house rules make it public: votes land one by one before the knife falls.
+      // Once the host has decided, the result is the news, not the tie.
+      const tied = v.eliminatedId || v.decidedByHost ? [] : (v.tied ?? []);
       const tally: VoteRow[] = Object.entries(v.tally)
-        .filter(([, w]) => w > 0)
+        .filter(([id, w]) => w > 0 && !tied.includes(id))
         .sort((a, b) => b[1] - a[1])
         .slice(0, 4)
         .map(([id, weight]) => ({ id, weight, voters: Object.entries(v.votes).filter(([, t]) => (t ?? 'abstain') === id).map(([voter]) => voter) }));
       next = { title: 'The town has spoken', cards: v.eliminatedId ? [{ id: v.eliminatedId, kind: 'voted' }] : [], note: v.eliminatedId ? null : 'Nobody was voted out.', mafiaLeft: left, seconds: secs, tally: tally.length ? tally : undefined };
+      if (tied.length > 1)
+        next = {
+          ...next,
+          tie: true,
+          title: view.settings.bollywood ? 'Barabar Ki Takkar!' : tied.length > 2 ? `A ${tied.length}-way tie!` : 'It’s a tie!',
+          cards: tied.map((id) => ({ id, kind: 'tied' as const, votes: v.tally[id] })),
+          note: g.pendingTie ? 'The Game Master decides…' : g.runoff ? 'Vote again: only between them!' : 'Nobody was voted out.',
+          seconds: g.runoff ? TIE_SECONDS : secs,
+        };
     }
     if (!next) return;
     // A phone keeps it up until it is tapped (or the phase moves on), but only in the phases with
     // nothing to do. At Dawn and Night the clock is running: their panels must never stay covered.
-    const stay = sticky && (g.phase === 'discussion' || g.phase === 'verdict');
+    // A tie the host must break stays up everywhere until they do.
+    const stay = (sticky && (g.phase === 'discussion' || g.phase === 'verdict')) || !!g.pendingTie;
     // It goes up while the curtain is still solid, so the screen behind never shows the news first.
     // No curtain (the vote result, reduced motion): it goes up at once.
     const calm = prefs.reduceMotion || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const mountAt = g.phase === 'verdict' || calm ? 0 : MOMENT_AT;
-    const s: Moment = { ...next, key, seconds: Math.min(next.seconds, maxSeconds), sticky: stay, delays: cardDelays(g.news, next.cards.map((c) => c.kind), mountAt) };
+    const mountAt = g.phase === 'verdict' || g.phase === 'voting' || calm ? 0 : MOMENT_AT;
+    const s: Moment = { ...next, key, seconds: Math.min(next.seconds, maxSeconds), sticky: stay, delays: next.tie ? next.cards.map(() => 0.05) : cardDelays(g.news, next.cards.map((c) => c.kind), mountAt) };
     // After a vote the next phase takes over; the extra moment keeps a bare "Verdict 0:00" from peeking out.
     const endAt = (mountAt + s.seconds + (g.phase === 'verdict' ? 1.5 : 0)) * 1000;
     const timers = stay
@@ -98,6 +112,7 @@ const LABEL: Record<MomentKind, string> = {
   voted: 'Voted out',
   silenced: 'Silenced today',
   revived: 'Back from the dead',
+  tied: 'Tied',
 };
 
 const initials = (name: string) =>
@@ -166,7 +181,7 @@ export function MomentCard({ view, card, width, delay = 0 }: { view: ClientView;
           </span>
         )}
       </div>
-      <span className="mc-what">{LABEL[card.kind]}</span>
+      <span className="mc-what">{card.votes ? `${card.votes} ${card.votes === 1 ? 'vote' : 'votes'}` : LABEL[card.kind]}</span>
     </div>
   );
 }
@@ -203,7 +218,7 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
   // The vote count plays first (a pip every 0.14 s, at most ~2 s), then the cards.
   const pips = moment.tally?.reduce((s, r) => s + Math.min(r.weight, 12), 0) ?? 0;
   const firstCard = moment.delays[0] ?? 2;
-  const tallyTime = moment.tally ? Math.min(Math.max(0.8, firstCard), 0.5 + pips * 0.14) : 0;
+  const tallyTime = moment.tally && !moment.tie ? Math.min(Math.max(0.8, firstCard), 0.5 + pips * 0.14) : 0;
   const cardAt = (i: number) => moment.delays[i] + Math.max(0, tallyTime - firstCard);
   const countDelay = n ? cardAt(n - 1) + 2.3 : tallyTime + 0.7;
   // On the TV everything must fit one screen: shrink the whole moment until nothing is cut off.
@@ -225,7 +240,7 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
     return () => window.removeEventListener('resize', fit);
   }, [variant, moment.key]);
   return (
-    <div ref={box} className={`moments moments-${variant} ${moment.superpower ? 'moments-super' : ''} ${moment.leaving ? 'moments-out' : ''}`} role="status" aria-live="polite" data-testid={variant === 'tv' ? 'tv-spotlight' : 'phone-moment'} onClick={onClose}>
+    <div ref={box} className={`moments moments-${variant} ${moment.superpower ? 'moments-super' : ''} ${moment.tie ? `moments-tie ${n === 2 ? 'moments-duel' : ''}` : ''} ${moment.leaving ? 'moments-out' : ''}`} role="status" aria-live="polite" data-testid={variant === 'tv' ? 'tv-spotlight' : 'phone-moment'} onClick={onClose}>
       {clock && <div className="moments-clock">{clock}</div>}
       <div ref={body} className="moments-body">
       {moment.superpower && (
@@ -235,18 +250,31 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
         </span>
       )}
       <p className="moments-title">{moment.title}</p>
-      {moment.tally && <VoteCount rows={moment.tally} view={view} step={tallyTime / Math.max(1, pips)} />}
+      {moment.tally && !moment.tie && <VoteCount rows={moment.tally} view={view} step={tallyTime / Math.max(1, pips)} />}
       {/* The voted-out card and the Mafia count sit side by side on a TV, stacked on a phone. */}
       <div className="moments-row">
         {n > 0 && (
           <div className="moments-cards">
             {moment.cards.map((c, i) => (
-              <MomentCard key={c.id + c.kind} view={view} card={c} width={width} delay={cardAt(i)} />
+              <Fragment key={c.id + c.kind}>
+                {moment.tie && n === 2 && i === 1 && (
+                  <span className="tie-vs" aria-hidden="true">
+                    VS
+                  </span>
+                )}
+                <MomentCard view={view} card={c} width={width} delay={cardAt(i)} />
+              </Fragment>
             ))}
           </div>
         )}
         {moment.mafiaLeft !== null && <MafiaCountCard count={moment.mafiaLeft} delay={countDelay} />}
       </div>
+      {moment.tie && moment.tally && (
+        <div className="vc-rest">
+          <p className="vc-title">Everyone else</p>
+          <VoteCount rows={moment.tally} view={view} step={0.14} from={1.6} />
+        </div>
+      )}
       {/* Never before the cards or the votes it sums up. */}
       {moment.note && <p className="moments-note" style={{ animationDelay: `${n ? cardAt(n - 1) + 1.4 : tallyTime + 0.6}s` }}>{moment.note}</p>}
       {variant === 'phone' && <p className="moments-tap">👆 Tap anywhere to continue</p>}
@@ -258,7 +286,7 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
 }
 
 /** The vote count: each row fills with its votes, one pip at a time, the leader last to finish. */
-function VoteCount({ rows, view, step }: { rows: VoteRow[]; view: ClientView; step: number }) {
+function VoteCount({ rows, view, step, from = 0.3 }: { rows: VoteRow[]; view: ClientView; step: number; from?: number }) {
   // The leader's row comes first on screen but fills last, and each total lands with its last vote.
   const size = (r: VoteRow) => Math.min(Math.round(r.weight), 12);
   const startOf = (i: number) => rows.slice(i + 1).reduce((s, r) => s + size(r), 0);
@@ -267,7 +295,7 @@ function VoteCount({ rows, view, step }: { rows: VoteRow[]; view: ClientView; st
       {rows.map((r, row) => {
         const p = view.players.find((x) => x.id === r.id);
         const count = size(r);
-        const at = (i: number) => `${(0.3 + (startOf(row) + i) * step).toFixed(2)}s`;
+        const at = (i: number) => `${(from + (startOf(row) + i) * step).toFixed(2)}s`;
         return (
           <li key={r.id} className="vc-row">
             <span className="vc-name">{p ? p.name : 'No one'}</span>

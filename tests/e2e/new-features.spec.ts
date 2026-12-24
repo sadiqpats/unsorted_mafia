@@ -95,6 +95,51 @@ test('the vote count plays before the result, and the game-over screens show awa
   await shot(t.seats[2].page, 'B5-phone-over', true);
 });
 
+for (const [rule, note] of [['host', 'The Game Master decides…'], ['runoff', 'Vote again: only between them!'], ['none', 'Nobody was voted out.']] as const)
+  test(`a tied vote (${rule}): both faces and names on every phone and the TV, the other votes underneath`, async ({ browser }) => {
+    const t = await table(browser, 5, async (h) => {
+      await h.locator('summary', { hasText: /^Voting/ }).click();
+      await h.getByLabel('On a tie').selectOption(rule);
+    });
+    await start(t);
+    await hostTo(t.host, 'Night');
+    await hostTo(t.host, 'Day');
+    for (const s of t.seats) await closeMoment(s.page);
+    await advanceTo({ host: t.host } as never, 'Vote');
+    const picks = ['P2', 'P1', 'P2', 'P1', 'P3'];
+    for (let i = 0; i < 4; i++) await vote(t.seats[i], picks[i]);
+    // The last vote ends the round at once: no "vote sent" screen to wait for.
+    await t.seats[4].page.getByRole('button', { name: 'Open your ballot' }).click();
+    await t.seats[4].page.getByRole('radio', { name: 'P3', exact: true }).click();
+    await t.seats[4].page.getByRole('button', { name: /^Vote (for|to)/ }).click();
+    const screens = [t.tv.getByTestId('tv-spotlight'), ...t.seats.map((s) => s.page.getByTestId('phone-moment'))];
+    await Promise.all(
+      screens.map(async (s) => {
+        await expect(s.getByTestId('moment-card')).toHaveCount(2, { timeout: 20_000 });
+        await expect(s).toContainText('It’s a tie!');
+        await expect(s).toContainText(note);
+        for (const n of ['P1', 'P2']) await expect(s.locator(`[data-player="${n}"]`)).toContainText('2 votes');
+        await expect(s.getByTestId('vote-count').locator('.vc-row')).toHaveCount(1);
+        await expect(s.getByTestId('vote-count')).toContainText('P3');
+      }),
+    );
+    await t.tv.waitForTimeout(1500);
+    await Promise.all([shot(t.tv, `T1-${rule}-tv`), shot(t.seats[2].page, `T2-${rule}-phone`)]);
+    if (rule === 'host') {
+      await t.tv.waitForTimeout(8000);
+      await expect(screens[0]).toBeVisible(); // it waits for the host
+      await t.host.getByRole('button', { name: 'Spare everyone' }).click();
+      // The decision is the news now, not the tie again.
+      await expect(screens[0]).toContainText('The town has spoken', { timeout: 15_000 });
+      await expect(screens[0]).not.toContainText('tie!');
+    }
+    if (rule === 'runoff') {
+      // It clears by itself, and the second vote is only between the two.
+      await expect(screens[3]).toHaveCount(0, { timeout: 15_000 });
+      await expect(t.seats[2].page.getByText('Runoff: ')).toBeVisible();
+    }
+  });
+
 test('group discussion: phones show your group, the TV shows all groups, the host starts the talk', async ({ browser }) => {
   const t = await table(browser, 8, async (h) => {
     await h.locator('summary', { hasText: /^Flow/ }).click();

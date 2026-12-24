@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** How long the tied faces stay up before a runoff vote. */
+export const TIE_SECONDS = 6;
+
 /**
  * Every house rule lives here. Settings are validated with Zod on the server,
  * edited only while the room is in the lobby, and frozen into the game when it

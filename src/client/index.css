@@ -415,7 +415,7 @@ body.phase-dawn .ambient { opacity: 0.55; }
 .curtain-night { --c: 150, 165, 255; --sky: radial-gradient(120% 80% at 50% 0%, #1b2350, #080b1e 55%, #020309); }
 .curtain-dawn { --c: 240, 160, 90; --sky: radial-gradient(130% 75% at 50% 110%, #8a4420, #35183a 50%, #0b0814 85%); }
 .curtain-day { --c: 245, 212, 126; --sky: radial-gradient(130% 85% at 50% 105%, #7a5a22, #2b1d10 55%, #090706 90%); }
-.curtain-vote, .curtain-runoff, .curtain-tie { --c: 224, 71, 63; --sky: radial-gradient(circle at 50% 45%, #47090d, #150305 60%, #050102); }
+.curtain-vote { --c: 224, 71, 63; --sky: radial-gradient(circle at 50% 45%, #47090d, #150305 60%, #050102); }
 .curtain-over { --c: 226, 194, 125; }
 /* Solid from the very first frame (fading in showed the news behind it), and it holds stray taps until it lifts. */
 @keyframes curtain-life { 0%, 74% { opacity: 1; pointer-events: auto; } 100% { opacity: 0; pointer-events: none; } }
@@ -465,7 +465,7 @@ body.phase-dawn .ambient { opacity: 0.55; }
   animation: spark 1.9s ease-out both;
 }
 .curtain-night .curtain-particles span { width: 3px; height: 3px; background: #fff; }
-.curtain-vote .curtain-particles span, .curtain-runoff .curtain-particles span { border-radius: 1px; }
+.curtain-vote .curtain-particles span { border-radius: 1px; }
 @keyframes spark { 0% { opacity: 0; transform: translate(0, 20px) scale(0.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0), -70px) scale(1); } }
 .curtain-inner { position: relative; text-align: center; animation: curtain-zoom 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes curtain-zoom { 0% { opacity: 0; transform: scale(0.82); } 26% { opacity: 1; transform: scale(1.02); } 40% { transform: scale(1); } 62% { opacity: 1; } 74%, 100% { opacity: 0; transform: scale(1.06); } }
@@ -681,6 +681,26 @@ body.fx-shake .moments-body { animation: fx-jolt 0.5s cubic-bezier(0.36, 0.07, 0
 .mc-tape { position: absolute; left: -6%; right: -6%; top: 52%; padding: 2% 0; text-align: center; font-weight: 900; letter-spacing: 0.25em; font-size: calc(var(--w) * 0.085); color: #fff; background: repeating-linear-gradient(-45deg, #2a2230 0 10px, #1d1622 10px 20px); border: 2px solid rgba(176,140,240,0.8); transform: rotate(-8deg) scale(2); opacity: 0; animation: mc-tape 0.45s cubic-bezier(0.2,1.4,0.4,1) calc(var(--d) + 0.75s) both; box-shadow: 0 8px 20px rgba(0,0,0,0.6); }
 @keyframes mc-tape { to { transform: rotate(-8deg) scale(1); opacity: 1; } }
 .mc-silenced .mc-what { background: rgba(110,70,190,0.9); color: #fff; }
+
+/* A tie: the cards fly in from both sides and clash at 1 s (the sound's time), "VS" bursts out between them. */
+.moments-tie .moments-cards { align-items: center; }
+.mc-tied .mc-face { border-color: rgba(246, 196, 90, 0.95); box-shadow: 0 0 46px -8px rgba(224, 71, 63, 0.8); }
+.mc-tied .mc-what { background: rgba(201, 164, 92, 0.92); color: #1a1206; }
+.moments-duel .mc-tied { animation: tie-left 0.95s cubic-bezier(0.5, 0, 0.7, 1) var(--d) both; }
+.moments-duel .mc-tied:last-child { animation-name: tie-right; }
+.tie-vs { position: relative; z-index: 3; margin: 0 -1.2vw; font-family: var(--font-display); font-weight: 900; font-size: clamp(2.6rem, 11vh, 7rem); line-height: 1; color: #fff1cf; text-shadow: 0 0 26px rgba(224, 71, 63, 0.95), 0 4px 10px #000; animation: tie-vs 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 0.95s both; }
+.moments-phone .tie-vs { font-size: 2.6rem; margin: 0; }
+.moments-phone.moments-duel .moments-cards { flex-wrap: nowrap; gap: 3vw; }
+.moments-duel::before { content: ''; position: absolute; inset: 0; background: #ffe0b0; opacity: 0; animation: tie-flash 0.5s ease-out 0.95s both; pointer-events: none; }
+.vc-title { margin: 0 0 1vh; text-align: center; font-size: clamp(0.85rem, 2.4vh, 1.3rem); letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-mute); }
+.vc-rest .vc-row:first-child { border-color: rgba(226, 194, 125, 0.18); }
+.vc-rest .vc-row:first-child .vc-pip { background: radial-gradient(circle at 35% 30%, #f6e7bf, #b98f45); color: #1a0d0e; box-shadow: none; }
+@keyframes tie-left { 0% { opacity: 0; transform: translateX(-60vw) rotate(-14deg); } 80% { opacity: 1; transform: translateX(2vw) rotate(3deg); } 100% { opacity: 1; transform: rotate(-2deg); } }
+@keyframes tie-right { 0% { opacity: 0; transform: translateX(60vw) rotate(14deg); } 80% { opacity: 1; transform: translateX(-2vw) rotate(-3deg); } 100% { opacity: 1; transform: rotate(2deg); } }
+@keyframes tie-vs { from { opacity: 0; transform: scale(3); } to { opacity: 1; transform: none; } }
+@keyframes tie-flash { 0% { opacity: 0.55; } 100% { opacity: 0; } }
+.reduce-motion .moments-duel .mc-tied, .reduce-motion .tie-vs, .reduce-motion .moments-duel::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { .moments-duel .mc-tied, .tie-vs, .moments-duel::before { animation: none; } }
 
 .moments-bar { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: linear-gradient(90deg, #8a7243, #e2c27d); transform-origin: left; animation: spot-bar var(--secs, 8s) linear both; will-change: transform; }
 @keyframes spot-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
