@@ -348,14 +348,19 @@ function finaleTimes(view) {
   };
   const players = view.players ?? [];
   const of = (k) => players.filter((p) => group(p) === k);
-  let t = FIN.suspenseAt + FIN.suspenseFor;
+  // A night kill ended the game: the victims' cards come first (as cardDelays + revealPlan on the TV).
+  const news = (view.game?.news ?? []).filter((n) => !n.tag?.startsWith('win-'));
+  const kills = news.map((n, i) => (n.tag === 'kill' ? i : -1)).filter((i) => i >= 0);
+  const step = Math.min(1.6, 4.6 / Math.max(1, news.length - 1));
+  const lead = view.game?.finalVictims?.length && kills.length ? REVEAL_AT / 1000 + kills.at(-1) * step + 2.6 : 0;
+  let t = lead + FIN.suspenseAt + FIN.suspenseFor;
   const mafiaAt = [];
   for (const [list, step, isMafia] of [[of('mafia'), FIN.mafiaStep, true], [of('neutral'), FIN.neutralStep, false], [of('special'), FIN.specialStep, false], [of('villager'), FIN.villagerStep, false]]) {
     if (!list.length) continue;
     list.forEach((_, i) => isMafia && mafiaAt.push(t + FIN.head + i * step));
     t += FIN.head + list.length * step + FIN.groupGap;
   }
-  return { mafiaAt, end: t + FIN.tail };
+  return { lead, mafiaAt, end: t + FIN.tail };
 }
 async function finaleShow(view) {
   const id = ++showId;
@@ -363,12 +368,12 @@ async function finaleShow(view) {
   console.log('🎬 finale');
   if (alexa) alexa.pause();
   await snapshot();
-  const { mafiaAt, end } = finaleTimes(view);
+  const { lead, mafiaAt, end } = finaleTimes(view);
   const t0 = Date.now();
   const at = (sec) => sleep(Math.max(0, t0 + sec * 1000 - Date.now()));
   // The curtain: lights sink to a dim red.
   if (!(await runSteps([[{ ...RED, dimming: 25 }, 600], [{ ...RED, dimming: 12 }, 0]], id))) return;
-  await at(FIN.suspenseAt);
+  await at(lead + FIN.suspenseAt);
   if (alexa && id === showId) alexa.sfx('suspense');
   // Suspense: a slow candle flicker.
   if (!(await runSteps([[{ sceneId: 29, speed: 80, dimming: 22 }, 0]], id))) return;

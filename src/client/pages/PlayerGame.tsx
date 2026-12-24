@@ -131,7 +131,7 @@ export function PlayerGame({ view, send, serverNow }: GameProps) {
     <div className="space-y-4">
       <PhoneMoments view={view} />
       <PhaseHeader view={view} serverNow={serverNow} />
-      {me.alive || phase === 'game_over' ? null : <DeadBanner view={view} />}
+      {me.alive || phase === 'game_over' ? null : <DeadBanner view={view} send={send} />}
       {me.silenced && me.alive && phase !== 'game_over' && (
         <div className="rounded-xl border border-gold/50 bg-gold/10 p-3 text-center text-sm" role="status">
           🤐 <b>You have been silenced.</b> Do not speak during today’s discussion.{' '}
@@ -198,7 +198,7 @@ function PhaseHeader({ view, serverNow }: { view: ClientView; serverNow: () => n
   );
 }
 
-function DeadBanner({ view }: { view: ClientView }) {
+function DeadBanner({ view, send }: { view: ClientView; send: GameProps['send'] }) {
   const me = view.me!;
   return (
     <>
@@ -210,7 +210,48 @@ function DeadBanner({ view }: { view: ClientView }) {
         <p className="mt-1 text-sm text-mute">Stay silent — no hints, no faces. You can keep watching the game here.</p>
       </div>
       {me.allRoles && SECRET_PHASES.has(view.game?.phase ?? '') && <DeadRoles view={view} />}
+      {/* Same rule as the family chat: at a real table it opens only while everyone is heads-down. */}
+      {me.ghost && (SECRET_PHASES.has(view.game?.phase ?? '') || view.settings.playMode === 'online') && <GhostGuess view={view} send={send} />}
     </>
+  );
+}
+
+/**
+ * A job for the dead: name the Mafia. ANTI-CHEAT: every dead player gets exactly this, the dead Mafia too.
+ */
+function GhostGuess({ view, send }: { view: ClientView; send: GameProps['send'] }) {
+  const toast = useToast();
+  const { picks: saved, max } = view.me!.ghost!;
+  const [picks, setPicks] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const toggle = (id: string) => setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < max ? [...p, id] : max === 1 ? [id] : p));
+  const same = picks.length === saved.length && picks.every((id) => saved.includes(id));
+  const save = async () => {
+    setBusy(true);
+    const r = await send({ type: 'ghost_guess', picks });
+    setBusy(false);
+    if (!r.ok) toast(r.error?.message ?? 'Something went wrong.');
+  };
+  return (
+    <PrivacyShield label="👻 Guess the Mafia (win Best Ghost)">
+      <div className="space-y-3 pt-11" data-testid="ghost-guess">
+        <p className="text-center text-sm text-mute">
+          Who are the Mafia? Pick {max === 1 ? 'one' : `up to ${max}`}. You can change your mind until the game ends.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {view.players
+            .filter((p) => p.id !== view.me!.id)
+            .map((p) => (
+              <button key={p.id} aria-pressed={picks.includes(p.id)} onClick={() => toggle(p.id)} className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold break-words ${picks.includes(p.id) ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-black/30 text-bone'}`}>
+                {p.name}
+              </button>
+            ))}
+        </div>
+        <button className="btn btn-gold w-full" disabled={busy || same || !picks.length} onClick={save}>
+          {same && saved.length ? '✓ Guess locked in' : 'Lock in my guess'}
+        </button>
+      </div>
+    </PrivacyShield>
   );
 }
 
@@ -1179,7 +1220,7 @@ export function GameOverPanel({ view, serverNow, hostControls }: { view: ClientV
   const stats = g.stats;
   const topSuspect = stats ? Object.entries(stats.suspicion).sort((a, b) => b[1] - a[1])[0] : undefined;
   // The same groups as the TV: the Mafia, the neutral characters, then the Town (special characters, then villagers).
-  const fin = useMemo(() => finale(view.players, view.settings), [view.players, view.settings]);
+  const fin = useMemo(() => finale(view), [view]);
   // The full-screen show plays first (in step with the TV, even on a phone that reconnects late).
   const show = useFinaleShow(view, serverNow);
   const afterShow = Math.max(0, fin.end - show.elapsed);

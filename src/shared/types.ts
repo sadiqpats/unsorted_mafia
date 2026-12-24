@@ -193,6 +193,10 @@ export interface Game {
   superpower?: { round: number; by: string } | null;
   /** Who is typing in the Mafia's chat, until when. */
   mafiaTyping?: Record<string, number>;
+  /** Set only when a night kill ended the game: who died, for the finale's opening. */
+  finalVictims?: string[];
+  /** Eliminated players' secret guesses at who the Mafia are. */
+  ghostGuesses?: Record<string, { picks: string[]; at: number }>;
   winner: WinResult | null;
   jesterWinners: string[];
   stats: {

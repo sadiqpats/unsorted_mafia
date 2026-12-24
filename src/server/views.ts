@@ -23,8 +23,7 @@ import {
   nightOptions,
   voteEligibility,
   voteTargets,
-  voteWeight,
-} from '../shared/engine';
+  voteWeight, ghostPicks } from '../shared/engine';
 import { ROLES, isKiller, isMafiaTeam, roleAlignment, roleShort } from '../shared/roles';
 import type { Alignment, Room } from '../shared/types';
 import type { ClientView, HostPanel, MeView, PublicGame, PublicPlayer, PublicView } from '../shared/view-types';
@@ -107,6 +106,7 @@ export function buildPublic(room: Room, connected: Set<string>, now: number): Pu
       lastDawn: g.lastDawn ?? null,
       groups: g.phase === 'discussion' && g.groups ? { list: g.groups.list, started: g.groups.started, heldMs: g.heldClockMs ?? null } : null,
       winner: g.winner,
+      finalVictims: over ? (g.finalVictims ?? []) : [],
       endedAt: g.endedAt,
       stats: over ? g.stats : null,
       awards: over ? computeAwards(room) : [],
@@ -243,6 +243,7 @@ function buildMe(room: Room, playerId: string, now: number): MeView | null {
     mafiaTyping,
     privateResults: room.privateResults.filter((r) => r.playerId === p.id).map((r) => ({ id: r.id, round: r.round, kind: r.kind, text: r.text, at: r.at })),
     allRoles,
+    ghost: g && !p.alive && g.phase !== 'game_over' && !s.deadCanSeeRoles ? { picks: g.ghostGuesses?.[p.id]?.picks ?? [], max: ghostPicks(s) } : null,
   };
 }
 

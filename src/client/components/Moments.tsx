@@ -125,7 +125,8 @@ export function MomentCard({ view, card, width, delay = 0 }: { view: ClientView;
   const p = view.players.find((x) => x.id === card.id);
   if (!p) return null;
   const dead = card.kind === 'killed' || card.kind === 'voted';
-  const role = p.revealedRoleId && dead ? roleTitle(p.revealedRoleId, view.settings) : null;
+  // Every role is public once the game is over, but the last victim's card comes before the finale's reveal.
+  const role = p.revealedRoleId && dead && view.settings.revealRoleOnDeath ? roleTitle(p.revealedRoleId, view.settings) : null;
   const split = dead || card.kind === 'revived';
   return (
     <div className={`mc mc-${card.kind}`} style={{ ['--w' as string]: width, ['--d' as string]: `${delay}s` }} data-player={p.name} data-testid="moment-card">

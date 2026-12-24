@@ -247,6 +247,9 @@ export class RoomService {
         case 'mafia_typing':
           E.mafiaTyping(room, pid, now);
           break;
+        case 'ghost_guess':
+          E.ghostGuess(room, pid, cmd.picks, now);
+          break;
         case 'update_settings':
           E.updateSettings(room, cmd.patch);
           break;

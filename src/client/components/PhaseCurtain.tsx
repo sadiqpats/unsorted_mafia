@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { ClientView } from '../../shared/view-types';
 import { phoneQuiet, useFx, usePrefs } from '../lib/prefs';
 import { revealPlan } from '../lib/reveal';
-import { finale } from '../lib/finale';
+import { finale, finaleNews } from '../lib/finale';
 import { music } from '../lib/sound';
 import type { EventTag } from '../../shared/types';
 
@@ -227,12 +227,13 @@ export function usePhaseFx(view: ClientView | null) {
       // Music always pauses for a reveal.
       if (music.playing) music.stop(0.8);
       let s: Scene | null = null;
+      const lead = g.phase === 'game_over' ? finale(view).lead : 0;
       if (g.phase === 'prenight') s = 'dawn';
       else if (g.phase === 'night') s = 'night';
       else if (g.phase === 'discussion') s = 'day';
       else if (g.phase === 'voting') s = g.runoff ? 'runoff' : 'vote';
       else if (g.phase === 'verdict' && g.pendingTie) s = 'tie'; // the plain pause after a vote has no curtain: its cards are the moment
-      else if (g.phase === 'game_over') s = 'over';
+      else if (g.phase === 'game_over') s = lead ? 'day' : 'over';
       else if (g.phase === 'reveal') s = 'reveal';
       if (s) {
         if (s === 'dawn') play('dawn');
@@ -242,6 +243,11 @@ export function usePhaseFx(view: ClientView | null) {
         buzz(s === 'over' ? [80, 60, 80, 60, 160] : [60]);
         setScene({ scene: s, sub: s === 'over' || s === 'reveal' ? '' : `Round ${g.round}`, key, bw: !!view.settings.bollywood });
         later(2.2, () => setScene(null));
+        if (lead) {
+          // A night kill ended the game: the day breaks on the last victim first, then "The End".
+          later(lead, () => setScene({ scene: 'over', sub: '', key, bw: !!view.settings.bollywood }));
+          later(lead + 2.2, () => setScene(null));
+        }
       } else setScene(null); // the last curtain's own timer was just cancelled
     }
 
@@ -249,7 +255,7 @@ export function usePhaseFx(view: ClientView | null) {
     // sound and flash only when the last card has turned — same timeline as the TV and phones.
     const finaleNow = phaseChanged && g?.phase === 'game_over';
     if (finaleNow && view) {
-      const fin = finale(view.players, view.settings);
+      const fin = finale(view);
       later(fin.suspenseAt, () => play('riser'));
       later(fin.suspenseAt + 1.4, () => play('tension'));
       for (const grp of fin.groups) {
@@ -267,7 +273,7 @@ export function usePhaseFx(view: ClientView | null) {
     }
 
     // One sound per news line, timed with its appearance on screen.
-    const news = (phaseChanged && g ? g.news : fresh).filter((n) => !(finaleNow && n.tag?.startsWith('win-')));
+    const news = finaleNow ? finaleNews(view) : phaseChanged && g ? g.news : fresh;
     const plan = revealPlan(news);
     if (phaseChanged && plan.dramatic) later(Math.max(0, plan.at(0) - 1.35), () => play('riser'));
     news.forEach((n, i) => {

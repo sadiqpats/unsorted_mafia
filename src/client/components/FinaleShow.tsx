@@ -5,6 +5,7 @@ import type { Settings } from '../../shared/settings';
 import type { ClientView, PublicPlayer } from '../../shared/view-types';
 import { finale, type FinaleGroup } from '../lib/finale';
 import { serverUrl } from '../lib/server';
+import { MomentCard } from './Moments';
 import { Confetti, winHeadline } from './ui';
 
 /**
@@ -38,7 +39,7 @@ export function useFinaleElapsed(view: ClientView | null, serverNow: () => numbe
 export function useFinaleShow(view: ClientView | null, serverNow: () => number): { on: boolean; key: number; elapsed: number } {
   const elapsed = useFinaleElapsed(view, serverNow);
   const key = view?.game?.phaseSeq ?? -1;
-  const end = view && elapsed !== null ? finale(view.players, view.settings).end : 0;
+  const end = view && elapsed !== null ? finale(view).end : 0;
   const [doneKey, setDoneKey] = useState<number | null>(null);
   useEffect(() => {
     if (elapsed === null) return;
@@ -96,7 +97,7 @@ function Card({ p, group, view, at }: { p: PublicPlayer; group: FinaleGroup['key
 }
 
 export function FinaleShow({ view, variant, elapsed, persist = false }: { view: ClientView; variant: 'tv' | 'phone'; elapsed: number; persist?: boolean }) {
-  const fin = finale(view.players, view.settings);
+  const fin = finale(view);
   const at = (t: number) => `${(t - elapsed).toFixed(2)}s`;
   const group = (k: FinaleGroup['key']) => fin.groups.find((g) => g.key === k);
   const mafia = group('mafia');
@@ -139,6 +140,16 @@ export function FinaleShow({ view, variant, elapsed, persist = false }: { view: 
       aria-live="polite"
       data-testid={variant === 'tv' ? 'tv-finale' : 'phone-finale'}
     >
+      {fin.lead > 0 && (
+        <div className="fs-victims" style={{ ['--at' as string]: at(fin.lead) }} data-testid="final-victims">
+          <p className="moments-title">Last night…</p>
+          <div className="moments-cards">
+            {g.finalVictims.map((id, i) => (
+              <MomentCard key={id} view={view} card={{ id, kind: 'killed' }} width={variant === 'tv' ? 'min(28vh, 22vw)' : g.finalVictims.length > 1 ? 'min(34vw, 22vh)' : 'min(52vw, 27vh)'} delay={fin.victimAt[i] - elapsed} />
+            ))}
+          </div>
+        </div>
+      )}
       <p className="fs-suspense" style={{ ['--at' as string]: at(fin.suspenseAt) }} aria-hidden="true">
         And the Mafia were…
       </p>

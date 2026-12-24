@@ -1,9 +1,9 @@
-import { isMafiaTeam } from './roles';
+import { isMafiaTeam, ROLES } from './roles';
 import type { Room } from './types';
 
 /** End-of-game awards, worked out once the game is over (every role is public by then). */
 export interface Award {
-  key: 'eye' | 'suspect' | 'spy' | 'mvp';
+  key: 'eye' | 'suspect' | 'spy' | 'mvp' | 'ghost';
   emoji: string;
   title: string;
   playerId: string;
@@ -21,7 +21,7 @@ function top(room: Room, m: Record<string, number> | undefined) {
 }
 
 /**
- * The four awards revealed at the end, in reveal order: Sharpest eye, Most suspected, Best spy, Best player.
+ * The awards revealed at the end, in reveal order: Sharpest eye, Most suspected, Best spy, Best player, Best ghost.
  * An award is skipped only when the game gives nothing to base it on (e.g. no day votes were cast).
  */
 export function computeAwards(room: Room): Award[] {
@@ -71,6 +71,15 @@ export function computeAwards(room: Room): Award[] {
   const taken = new Set(out.map((a) => a.playerId));
   const mvp = scored.find((x) => !taken.has(x.p.id)) ?? scored[0];
   if (mvp) out.push({ key: 'mvp', emoji: '🏆', title: 'Best player', playerId: mvp.p.id, detail: mvp.why });
+
+  // Best ghost: the eliminated player who named the most Mafia (first to lock in wins a tie).
+  // Dead Mafia members and the Godfather knew all along, so they never win it.
+  const ghost = room.players
+    .filter((p) => !p.alive && p.roleId && !isMafiaTeam(p.roleId, s) && !ROLES[p.roleId].knowsMafia && g.ghostGuesses?.[p.id])
+    .map((p) => ({ p, at: g.ghostGuesses![p.id].at, hits: g.ghostGuesses![p.id].picks.filter((id) => mafia.some((m) => m.id === id)).length }))
+    .filter((x) => x.hits > 0)
+    .sort((a, b) => b.hits - a.hits || a.at - b.at)[0];
+  if (ghost) out.push({ key: 'ghost', emoji: '👻', title: 'Best ghost', playerId: ghost.p.id, detail: `Named ${ghost.hits} of ${mafia.length} Mafia from beyond` });
 
   return out;
 }

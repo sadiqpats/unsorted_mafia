@@ -617,6 +617,26 @@ export function mafiaTyping(room: Room, playerId: string, now: number) {
   g.mafiaTyping = typing;
 }
 
+// ---------------------------------------------------------------- ghosts
+
+/** How many names a ghost may pick: the number of Mafia dealt (public: it is in the settings). */
+export const ghostPicks = (s: Settings) => Object.entries(s.roles).reduce((n, [id, c]) => n + (isMafiaTeam(id, s) ? c : 0), 0);
+
+/**
+ * An eliminated player guesses who the Mafia are, for the "Best ghost" award. Open to EVERY dead player,
+ * the dead Mafia too: refusing them would tell the table what they were (computeAwards leaves them out).
+ */
+export function ghostGuess(room: Room, playerId: string, picks: string[], now: number) {
+  const g = requireGame(room);
+  const p = getPlayer(room, playerId);
+  if (g.phase === 'game_over') fail('phase_closed', 'The game is over.');
+  if (p.alive) fail('forbidden', 'Only eliminated players can guess.');
+  if (g.settings.deadCanSeeRoles) fail('forbidden', 'The dead can already see every role in this game.');
+  const ids = [...new Set(picks)];
+  if (ids.length > ghostPicks(g.settings) || ids.some((id) => id === p.id || !room.players.some((x) => x.id === id))) fail('invalid_target', 'Those picks aren’t possible.');
+  (g.ghostGuesses ??= {})[p.id] = { picks: ids, at: now };
+}
+
 // ---------------------------------------------------------------- abilities
 
 export interface HeldAbility {
@@ -1230,7 +1250,10 @@ export function resolveNight(room: Room, now: number, rng: Rng) {
   g.lastMorning = report;
 
   const win = settle(room, now);
-  if (win) return endGame(room, win, now);
+  if (win) {
+    g.finalVictims = ctx.deaths; // there is no next Day to show them, so the finale opens with their cards
+    return endGame(room, win, now);
+  }
   startDay(room, now, null, rng);
 }
 

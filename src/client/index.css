@@ -847,6 +847,9 @@ p { text-wrap: pretty; }
 @keyframes fs-life { 0% { opacity: 0; } 3% { opacity: 1; } 97% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes fs-in { from { opacity: 0; } to { opacity: 1; } }
 .fs-suspense { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 7vw; text-align: center; line-height: 1.25; z-index: 2; font-family: var(--font-serif); font-style: italic; font-size: clamp(1.8rem, min(8vh, 10vw), 5rem); color: #f6e7bf; text-shadow: 0 0 40px rgba(224, 71, 63, 0.6); background: #070506; opacity: 0; animation: fs-suspense 2s ease var(--at) both; pointer-events: none; }
+.fs-victims { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; padding: 0 5vw; background: radial-gradient(ellipse at 50% 35%, #2a0c0e, #050304 75%); animation: fs-victims-out 0.3s ease var(--at) both; }
+.fs-phone .fs-victims .moments-title { font-size: 1.9rem; }
+@keyframes fs-victims-out { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
 @keyframes fs-suspense { 0% { opacity: 0; } 15% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .fs-win { text-align: center; opacity: 0; animation: fs-rise 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) var(--at) both; }
 .fs-win h2 { margin: 0; font-family: var(--font-display); font-weight: 900; line-height: 1; font-size: clamp(2.2rem, 8.5vh, 5.5rem); background: linear-gradient(180deg, #fff3c9, #e2c27d 55%, #a77d2e); -webkit-background-clip: text; background-clip: text; color: transparent; }
