@@ -1472,6 +1472,7 @@ function eliminateByVote(room: Room, targetId: string, verdict: Verdict, now: nu
   g.stats.voteEliminations++;
   verdict.eliminatedId = t.id;
   g.lastVerdict = verdict;
+  g.finalVictims = [t.id]; // if this vote ends the game, the finale opens with their card
   addLog(room, now, 'verdict', fillTemplate(s.announcements.voteOut, { name: t.name }) + (s.revealRoleOnDeath && t.roleId !== 'jester' ? ` They were ${roleTitle(t.roleId, s)}.` : ''), 'public', 'voteout');
   if (t.roleId === 'jester') {
     verdict.jesterWin = true;

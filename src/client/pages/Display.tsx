@@ -8,7 +8,8 @@ import { FinaleShow, useFinaleElapsed } from '../components/FinaleShow';
 import { Avatar } from '../components/Avatar';
 import { GroupsBoard, groupsLine } from '../components/Groups';
 import type { PublicPlayer } from '../../shared/view-types';
-import { ConnectionBadge, Feed, LOGO, PHASE_LABEL, Progress, QR, Timer, useTitle } from '../components/ui';
+import { ConnectionBadge, Feed, FitName, LOGO, PHASE_LABEL, Progress, QR, Timer, useTitle } from '../components/ui';
+import { useFx } from '../lib/prefs';
 import { useRoom } from '../lib/useRoom';
 import { loadSession } from '../lib/session';
 import type { CommandInput } from '../../shared/protocol';
@@ -33,13 +34,21 @@ export default function Display() {
   const spotlight = useMoments(view);
   const finaleElapsed = useFinaleElapsed(view, serverNow);
   const [soundOn, setSoundOn] = useState(false);
+  // Someone sits down in the lobby: a soft door chime.
+  const { play } = useFx();
+  const seated = view?.status === 'lobby' ? view.players.length : 0;
+  const before = useRef(seated);
+  useEffect(() => {
+    if (seated > before.current && before.current > 0) play('join');
+    before.current = seated;
+  }, [seated]);
 
   if (status === 'denied' || status === 'ended') return <div className="grid min-h-dvh place-items-center text-2xl text-mute">{endedReason ?? 'Room unavailable'}</div>;
   if (!view) return <div className="grid min-h-dvh place-items-center text-mute">Connecting to {upper}…</div>;
 
   const g = view.game;
   return (
-    <div className="tv-page grain relative flex min-h-dvh flex-col p-5 tv:h-dvh tv:overflow-hidden tv:p-8">
+    <div className="tv-page grain relative flex min-h-dvh flex-col p-5 tv:h-dvh tv:overflow-hidden tv:px-[2vw] tv:py-[2.6vh]">
       <div className="ambient" aria-hidden="true" />
       <PhaseCurtain scene={scene} />
       {g?.phase === 'game_over' && finaleElapsed !== null && <FinaleShow key={g.phaseSeq} view={view} variant="tv" elapsed={finaleElapsed} persist />}
@@ -60,11 +69,15 @@ export default function Display() {
       )}
       <div className={`mx-auto flex w-full shrink-0 items-center justify-between ${g && view.status !== 'lobby' ? 'max-w-[1800px]' : 'max-w-7xl'}`}>
         <div>
-          <div className="flex items-end gap-3">
+          <div className={`flex gap-3 ${g && view.status !== 'lobby' ? 'items-center' : 'items-end'}`}>
             <img src={LOGO.wordmark} alt="Unsorted" className={`w-auto ${g && view.status !== 'lobby' ? 'h-[clamp(1.1rem,3vh,1.8rem)]' : 'h-[clamp(1.5rem,4.5vh,2.75rem)]'}`} />
-            <span className="eyebrow pb-1">presents</span>
+            {g && view.status !== 'lobby' ? (
+              <h1 className="brand-title text-[1.5rem] font-black leading-none">{view.settings.bollywood ? 'Bollywood Mafia Night' : 'Mafia Night'}</h1>
+            ) : (
+              <span className="eyebrow pb-1">presents</span>
+            )}
           </div>
-          <h1 className={`brand-title mt-1 font-black leading-tight ${g && view.status !== 'lobby' ? 'text-[clamp(1.2rem,3.6vh,2rem)]' : 'text-[clamp(1.75rem,5.5vh,3rem)]'}`}>{view.settings.bollywood ? 'Bollywood Mafia Night' : 'Mafia Night'}</h1>
+          {(!g || view.status === 'lobby') && <h1 className="brand-title mt-1 text-[clamp(1.75rem,5.5vh,3rem)] font-black leading-tight">{view.settings.bollywood ? 'Bollywood Mafia Night' : 'Mafia Night'}</h1>}
         </div>
         <div className="flex items-center gap-3">
           <span className="font-[family-name:var(--font-display)] text-3xl tracking-[0.3em] text-gold">{upper}</span>
@@ -75,15 +88,15 @@ export default function Display() {
       {!g || view.status === 'lobby' ? (
         <div className="mx-auto mt-[4vh] grid w-full max-w-7xl min-h-0 flex-1 gap-10 tv:grid-cols-[auto_minmax(0,1fr)]">
           <div className="card flex flex-col items-center self-center p-6 tv:p-[2.5vh]">
-            <QR text={joinUrl} size={280} className="tv:!h-[min(280px,34vh)] tv:!w-[min(280px,34vh)]" />
+            <QR text={joinUrl} size={280} className="tv:!h-[38vh] tv:!w-[38vh]" />
             <p className="mt-[2vh] text-mute">Scan to join, or go to</p>
             <p className="text-lg">{window.location.host}/join</p>
             <p className="mt-2 font-[family-name:var(--font-display)] text-[clamp(1.75rem,6vh,3rem)] tracking-[0.35em]">{upper}</p>
           </div>
           <div className="flex h-full min-h-0 min-w-0 flex-col justify-center">
-            <img src={LOGO.full} alt="Unsorted — Plans worth showing up for." className="hidden h-auto w-80 max-w-full shrink-0 [@media(min-height:800px)]:block" />
+            <img src={LOGO.full} alt="Unsorted — Plans worth showing up for." className="mx-auto hidden h-auto w-72 max-w-full shrink-0 [@media(min-height:800px)]:block" />
             <Progress
-              className="tv-progress mt-[2vh] w-full max-w-md shrink-0"
+              className="tv-progress mx-auto mt-[2vh] w-full max-w-xl shrink-0"
               done={view.players.length}
               total={view.settings.playerCount}
               label={view.players.length >= view.settings.playerCount ? 'Everyone’s here' : `Players · waiting for ${view.settings.playerCount - view.players.length} more`}
@@ -103,18 +116,20 @@ function PhotoWall({ players: all, lobby = false, settings, box }: { players: Pu
   // During the game the living come first and the dead move to the end.
   const players = lobby ? all : [...all.filter((p) => p.alive), ...all.filter((p) => !p.alive)];
   const n = players.length;
-  const { size, cols, compact } = fitFaces(n, box);
+  // Room for the line under the faces only when someone has something there.
+  const status = lobby || players.some((p) => !p.alive || p.silenced);
+  const { size, cols, compact } = fitFaces(n, box, status);
   if (!n) return <p className="mt-6 text-xl text-mute">Waiting for the first guest…</p>;
   return (
-    <ul className="grid gap-x-4 gap-y-3" style={wallGrid(size, cols)} aria-label="Players">
+    <ul className={`gap-x-4 gap-y-3 ${cols ? 'mx-auto flex flex-wrap justify-center' : 'grid'}`} style={wallGrid(size, cols)} aria-label="Players">
       {players.map((p) => {
         const r = p.revealedRoleId ? ROLES[p.revealedRoleId] : null;
         const a = p.revealedRoleId ? roleAlignment(p.revealedRoleId, settings) : null;
         return (
-          <li key={p.id} className="flex min-w-0 flex-col items-center text-center" data-player={p.name} data-dead={!p.alive}>
+          <li key={p.id} style={cols ? { width: size + PAD } : undefined} className={`flex min-w-0 flex-col items-center text-center ${lobby ? 'anim-pop' : ''}`} data-player={p.name} data-dead={!p.alive}>
             <Avatar name={p.name} photo={p.photo} dead={!p.alive} size={size} className={`${lobby && !p.ready ? 'opacity-50' : ''}`} />
-            <div className={`mt-1 w-full truncate font-semibold leading-snug ${p.alive ? 'text-bone' : 'text-mute line-through decoration-ember/80'}`} style={{ fontSize: nameFont(size) }}>{p.name}</div>
-            <div className={`text-xs leading-4 text-mute ${compact ? 'hidden' : 'min-h-4'}`}>
+            <FitName name={p.name} max={`${nameFont(size)}px`} className={`mt-1 font-semibold leading-snug ${p.alive ? 'text-bone' : 'text-mute line-through decoration-ember/80'}`} />
+            <div className={`text-sm leading-5 text-mute ${compact ? 'hidden' : 'min-h-5'}`}>
               {lobby ? (p.ready ? '✓ Ready' : 'Joining…') : !p.alive ? (
                 <span className={ALIGN_TEXT[a ?? ''] ?? 'text-good'}>☠ {r ? roleTitle(p.revealedRoleId, settings) : 'Eliminated'}</span>
               ) : p.silenced ? (
@@ -132,9 +147,8 @@ function PhotoWall({ players: all, lobby = false, settings, box }: { players: Pu
 
 const ALIGN_TEXT: Record<string, string> = { mafia: 'text-ember', evil: 'text-[#e07ac8]', neutral: 'text-neutral', good: 'text-good' };
 
-type Box = { w: number; h: number };
-const GAP_X = 16;
-const GAP_Y = 12;
+/** `rem`: the page's text size, which grows with the TV. */
+type Box = { w: number; h: number; rem: number };
 const PAD = 12; // breathing room around each face, inside its grid cell
 
 /**
@@ -161,7 +175,8 @@ function useBox(ref: RefObject<HTMLElement | null>): Box | null {
     const measure = () => {
       if (!wide.matches) return setBox(null);
       const r = el.getBoundingClientRect();
-      setBox((b) => (b && Math.abs(b.w - r.width) < 2 && Math.abs(b.h - r.height) < 2 ? b : { w: r.width, h: r.height }));
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setBox((b) => (b && b.rem === rem && Math.abs(b.w - r.width) < 2 && Math.abs(b.h - r.height) < 2 ? b : { w: r.width, h: r.height, rem }));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -176,33 +191,36 @@ function useBox(ref: RefObject<HTMLElement | null>): Box | null {
 }
 
 /** Name + role line under each face (compact: name only, for a crowded small TV). */
-const nameFont = (size: number) => Math.round(Math.max(12, Math.min(30, size * 0.17)));
-const labelHeight = (size: number, compact = false) => Math.ceil(nameFont(size) * 1.375) + 4 + (compact ? 0 : 16);
+const nameFont = (size: number) => Math.round(Math.max(12, Math.min(46, size * 0.17)));
+const labelHeight = (size: number, compact: boolean, rem: number) => Math.ceil(nameFont(size) * 1.375) + rem / 4 + (compact ? 0 : rem * 1.25);
 
 /** The biggest face size (and column count) that fits every player into the box, without scrolling. */
-function fitFaces(n: number, box: Box | null): { size: number; cols: number | null; compact: boolean } {
+function fitFaces(n: number, box: Box | null, status: boolean): { size: number; cols: number | null; compact: boolean } {
   if (!box || n === 0) return { size: n <= 8 ? 140 : n <= 12 ? 118 : n <= 16 ? 104 : n <= 20 ? 92 : n <= 26 ? 80 : 68, cols: null, compact: false };
+  const gapX = box.rem;
+  const gapY = box.rem * 0.75;
   const fit = (compact: boolean) => {
     let best = { size: -Infinity, cols: 1 };
     for (let cols = 1; cols <= n; cols++) {
       const rows = Math.ceil(n / cols);
-      const byWidth = (box.w - GAP_X * (cols - 1)) / cols - PAD;
-      let size = Math.min(byWidth, 280);
+      const byWidth = (box.w - gapX * (cols - 1)) / cols - PAD;
+      let size = Math.min(byWidth, 420);
       // Shrink until the rows (face + label) fit the height.
       for (let guard = 0; guard < 4; guard++) {
-        const byHeight = (box.h - GAP_Y * (rows - 1)) / rows - labelHeight(size, compact) - 8;
+        const byHeight = (box.h - gapY * (rows - 1)) / rows - labelHeight(size, compact, box.rem) - 8;
         if (size <= byHeight) break;
         size = byHeight;
       }
       size = Math.floor(size);
-      if (size > best.size) best = { size, cols };
+      // Fewer, fuller rows unless more columns make the faces clearly bigger: 4 + 4, never 6 + 2.
+      if (size > best.size * (best.size > 0 ? 1.03 : 1)) best = { size, cols };
     }
     return best;
   };
   // Big tables on a small TV: drop the status line under each face before the faces get tiny.
-  let best = fit(false);
-  let compact = false;
-  if (best.size < 56) {
+  let best = fit(!status);
+  let compact = !status;
+  if (status && best.size < 56) {
     const tight = fit(true);
     if (tight.size > best.size) { best = tight; compact = true; }
   }
@@ -210,7 +228,7 @@ function fitFaces(n: number, box: Box | null): { size: number; cols: number | nu
 }
 
 function wallGrid(size: number, cols: number | null): React.CSSProperties {
-  return cols ? { gridTemplateColumns: `repeat(${cols}, ${size + PAD}px)`, justifyContent: 'center' } : { gridTemplateColumns: `repeat(auto-fill, minmax(${size + PAD}px, 1fr))` };
+  return cols ? { width: `calc(${cols * (size + PAD) + 1}px + ${cols - 1}rem)`, maxWidth: '100%' } : { gridTemplateColumns: `repeat(auto-fill, minmax(${size + PAD}px, 1fr))` };
 }
 
 const TAGLINE: Record<string, string> = {
@@ -244,7 +262,7 @@ function TvGame({ view, serverNow, send }: { view: NonNullable<ReturnType<typeof
         </div>
         <div className="flex items-center gap-4">
           {g.phase !== 'reveal' && (
-            <div className="flex flex-col gap-1.5 text-[clamp(0.9rem,2.4vh,1.2rem)]" data-testid="tv-counts">
+            <div className="flex flex-col gap-1.5 " data-testid="tv-counts">
               <span className="chip border-ok/40 text-bone">
                 <span className="h-2 w-2 rounded-full bg-ok" aria-hidden="true" />
                 {alive} alive
@@ -268,7 +286,7 @@ function TvGame({ view, serverNow, send }: { view: NonNullable<ReturnType<typeof
       <div className="mt-[1.5vh] flex min-h-0 flex-1 flex-col">
         {g.groups ? <div className="min-h-0 flex-1 overflow-hidden"><GroupsBoard view={view} size="tv" /></div> : <FitBox>{(box) => <PhotoWall players={view.players} settings={view.settings} box={box} />}</FitBox>}
         <aside className="tv-strip" data-testid="tv-news" aria-label={`Round ${g.round} announcements`}>
-          <span className="eyebrow shrink-0 !text-[0.65rem]">Round {g.round}</span>
+          <span className="eyebrow shrink-0">Round {g.round}</span>
           {roundFeed.length ? (
             <ul>
               {roundFeed.slice(-3).map((e) => (

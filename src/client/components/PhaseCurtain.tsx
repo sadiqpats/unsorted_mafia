@@ -108,8 +108,8 @@ const CUE: Partial<Record<EventTag, Parameters<ReturnType<typeof useFx>['play']>
   'dawn-quiet': 'dawn',
   voteout: 'voteOut',
   spared: 'relief',
-  tie: 'tension',
-  runoff: 'tension',
+  tie: 'clash',
+  runoff: 'clash',
   joker: 'joker',
   'win-town': 'dramaticReveal', // a dramatic sting, no cheering
   'win-mafia': 'dramaticReveal',
@@ -211,13 +211,13 @@ export function usePhaseFx(view: ClientView | null) {
       // Music always pauses for a reveal.
       if (music.playing) music.stop(0.8);
       let s: Scene | null = null;
-      const lead = g.phase === 'game_over' ? finale(view).lead : 0;
+      const { lead, byVote } = g.phase === 'game_over' ? finale(view) : { lead: 0, byVote: false };
       if (g.phase === 'prenight') s = 'dawn';
       else if (g.phase === 'night') s = 'night';
       else if (g.phase === 'discussion') s = 'day';
       // A tie (a runoff, or waiting for the host) and the pause after a vote have no curtain: their cards are the moment.
       else if (g.phase === 'voting' && !g.runoff) s = 'vote';
-      else if (g.phase === 'game_over') s = lead ? 'day' : 'over';
+      else if (g.phase === 'game_over') s = !lead ? 'over' : byVote ? null : 'day';
       else if (g.phase === 'reveal') s = 'reveal';
       if (s) {
         if (s === 'dawn') play('dawn');
@@ -227,12 +227,12 @@ export function usePhaseFx(view: ClientView | null) {
         buzz(s === 'over' ? [80, 60, 80, 60, 160] : [60]);
         setScene({ scene: s, sub: s === 'over' || s === 'reveal' ? '' : `Round ${g.round}`, key, bw: !!view.settings.bollywood });
         later(2.2, () => setScene(null));
-        if (lead) {
-          // A night kill ended the game: the day breaks on the last victim first, then "The End".
-          later(lead, () => setScene({ scene: 'over', sub: '', key, bw: !!view.settings.bollywood }));
-          later(lead + 2.2, () => setScene(null));
-        }
       } else setScene(null); // the last curtain's own timer was just cancelled
+      if (lead) {
+        // The last victim (or the last vote) is shown first, then "The End".
+        later(lead, () => setScene({ scene: 'over', sub: '', key, bw: !!view.settings.bollywood }));
+        later(lead + 2.2, () => setScene(null));
+      }
     }
 
     // Game over: suspense first, the cards turn (a gong for each Mafia member), and the winner's
@@ -260,6 +260,7 @@ export function usePhaseFx(view: ClientView | null) {
     const news = finaleNow ? finaleNews(view) : phaseChanged && g ? g.news : fresh;
     const plan = revealPlan(news);
     if (phaseChanged && plan.dramatic) later(Math.max(0, plan.at(0) - 1.35), () => play('riser'));
+    if (phaseChanged && news.some((n) => n.tag === 'tie' || n.tag === 'runoff')) later(0.45, () => play('whoosh')); // the two cards flying in
     news.forEach((n, i) => {
       const cue = n.tag && CUE[n.tag];
       const flash = n.tag && FLASH[n.tag];

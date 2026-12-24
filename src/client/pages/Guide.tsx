@@ -133,13 +133,13 @@ function RoleMix() {
               <RoleArt art={ROLES[id].art} alignment={sideOf(id)} size={52} />
               <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full bg-crimson px-1 text-xs font-bold text-bone">×{d[id]}</span>
             </div>
-            <span className="mt-1 text-[0.7rem] text-mute">{roleBoth(id)}</span>
+            <span className="mt-1 text-xs text-mute">{roleBoth(id)}</span>
           </li>
         ))}
       </ul>
       <p className="mt-3 text-center text-xs text-mute">A suggestion: the host can change every number. 8–16 players is the sweet spot.</p>
       <details className="mt-3 text-xs">
-        <summary className="cursor-pointer text-center text-gold">Show the full table</summary>
+        <summary className="cursor-pointer py-2.5 text-center text-gold">Show the full table</summary>
         <div className="mt-2 overflow-x-auto scrollbar-thin">
           <table className="w-full min-w-[600px] text-center">
             <thead>
@@ -196,7 +196,7 @@ export default function Guide() {
               ['#mix', '🎚️ Role mix'],
               ['#faq', '❓ Help'],
             ].map(([h, l]) => (
-              <a key={h} href={h} className="chip !px-3 !py-1.5 hover:border-gold/60">
+              <a key={h} href={h} className="chip min-h-10 !px-3.5 hover:border-gold/60">
                 {l}
               </a>
             ))}
@@ -424,7 +424,7 @@ export default function Guide() {
           <div className="space-y-2">
             {HELP.map(([q, a]) => (
               <details key={q} className="group card px-4 py-3 text-sm">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-bone">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold text-bone">
                   {q}
                   <span className="text-gold transition-transform group-open:rotate-45" aria-hidden="true">
                     +

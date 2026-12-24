@@ -348,9 +348,9 @@ function finaleTimes(view) {
   };
   const players = view.players ?? [];
   const of = (k) => players.filter((p) => group(p) === k);
-  // A night kill ended the game: the victims' cards come first (as cardDelays + revealPlan on the TV).
+  // A night kill or a vote ended the game: the victims' cards come first (as cardDelays + revealPlan on the TV).
   const news = (view.game?.news ?? []).filter((n) => !n.tag?.startsWith('win-'));
-  const kills = news.map((n, i) => (n.tag === 'kill' ? i : -1)).filter((i) => i >= 0);
+  const kills = news.map((n, i) => (n.tag === 'kill' || n.tag === 'voteout' ? i : -1)).filter((i) => i >= 0);
   const step = Math.min(1.6, 4.6 / Math.max(1, news.length - 1));
   const lead = view.game?.finalVictims?.length && kills.length ? REVEAL_AT / 1000 + kills.at(-1) * step + 2.6 : 0;
   let t = lead + FIN.suspenseAt + FIN.suspenseFor;

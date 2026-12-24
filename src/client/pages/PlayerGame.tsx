@@ -18,7 +18,7 @@ import { MyGroup } from '../components/Groups';
 import { finale } from '../lib/finale';
 import { uploadPhoto } from '../lib/photo';
 import { loadSession } from '../lib/session';
-import { AlignmentBadge, Feed, LOGO, Modal, PHASE_LABEL, Progress, Section, Timer, useCountdown, useToast, winHeadline, Confetti } from '../components/ui';
+import { AlignmentBadge, Feed, LOGO, Modal, PHASE_LABEL, Progress, Section, Timer, useCountdown, useToast, winHeadline, Confetti, FitName } from '../components/ui';
 import { Check, Lock } from 'lucide-react';
 
 type Send = (c: CommandInput) => Promise<Ack>;
@@ -302,7 +302,7 @@ function PlayerLobby({ view, send }: { view: ClientView; send: Send }) {
       <LobbyPhoto view={view} />
       <Section title="While you wait">
         <HowToCards />
-        <Link to="/guide" className="mt-3 inline-block text-sm text-gold underline underline-offset-4">
+        <Link to="/guide" className="mt-1 inline-block py-2.5 text-sm text-gold underline underline-offset-4">
           Full rules & characters
         </Link>
       </Section>
@@ -372,7 +372,7 @@ function HowToCards() {
             <span className="howto-icon" aria-hidden="true">
               {icon}
             </span>
-            <p className="eyebrow !text-[0.62rem]">
+            <p className="eyebrow !text-xs">
               Step {i + 1} / {HOW_TO.length}
             </p>
             <h4 className="mt-1 font-[family-name:var(--font-display)] text-lg text-gold">{title}</h4>
@@ -380,9 +380,11 @@ function HowToCards() {
           </article>
         ))}
       </div>
-      <div className="mt-2 flex justify-center gap-1.5">
+      <div className="mt-1 flex justify-center">
         {HOW_TO.map(([, title], i) => (
-          <button key={title} aria-label={`Show step ${i + 1}`} aria-current={i === at} onClick={() => { touched.current = true; go(i); }} className={`h-2 rounded-full transition-all ${i === at ? 'w-6 bg-gold' : 'w-2 bg-line'}`} />
+          <button key={title} aria-label={`Show step ${i + 1}`} aria-current={i === at} onClick={() => { touched.current = true; go(i); }} className="grid h-11 place-items-center px-1.5">
+            <span className={`block h-2 rounded-full transition-all ${i === at ? 'w-6 bg-gold' : 'w-2 bg-mute/50'}`} />
+          </button>
         ))}
       </div>
     </div>
@@ -431,15 +433,15 @@ function PlayersList({ view, lobby = false }: { view: ClientView; lobby?: boolea
           <li
             key={p.id}
             data-player={p.name}
-            className={`anim-slide-in relative flex min-w-0 flex-col items-center rounded-xl border px-1.5 pb-1.5 pt-2 text-center ${me ? 'border-gold/60 bg-gold/[0.06]' : 'border-line/60 bg-white/[0.02]'} ${p.alive ? '' : 'opacity-60'}`}
+            className={`anim-slide-in relative flex min-w-0 flex-col items-center rounded-xl border px-1 pb-1.5 pt-2 text-center ${me ? 'border-gold/60 bg-gold/[0.06]' : 'border-line/60 bg-white/[0.02]'} ${p.alive ? '' : 'opacity-60'}`}
           >
             <span className="relative block w-[82%] max-w-[7.5rem]">
               <Avatar name={p.name} photo={p.photo} dead={!p.alive} size={96} className={`aspect-square !h-auto !w-full ${lobby && !p.ready ? 'opacity-50' : ''}`} />
               <span className={`absolute -bottom-1 -right-1 z-10 h-3.5 w-3.5 rounded-full border-2 border-coal ${p.connected ? 'bg-ok' : 'bg-ash'}`} title={p.connected ? 'Connected' : 'Disconnected'} aria-hidden="true" />
-              {p.isHost && <span className="absolute -left-1 -top-1 z-10 rounded-full bg-gold px-1.5 py-0.5 text-[0.6rem] font-bold tracking-wider text-ink">HOST</span>}
+              {p.isHost && <span className="absolute -left-1 -top-1 z-10 rounded-full bg-gold px-1.5 py-0.5 text-xs font-bold tracking-wider text-ink">HOST</span>}
             </span>
-            <span className={`mt-1.5 block w-full truncate text-base font-bold leading-tight ${p.alive ? 'text-bone' : 'text-mute line-through decoration-ember/70'}`}>{p.name}</span>
-            <span className="flex flex-wrap justify-center gap-x-1.5 text-[0.7rem] leading-4 text-mute">
+            <FitName name={p.name} className={`mt-1.5 font-bold leading-tight ${p.alive ? 'text-bone' : 'text-mute line-through decoration-ember/70'}`} />
+            <span className="flex flex-wrap justify-center gap-x-1.5 text-xs leading-4 text-mute">
               <span className="sr-only">{p.connected ? 'connected' : 'disconnected'}</span>
               {me && <span className="font-semibold text-gold">You</span>}
               {lobby && <span>{p.ready ? <><Check className="ic" aria-hidden /> Ready</> : 'Not ready'}</span>}
@@ -486,7 +488,7 @@ function RoleBadge({ roleId, alignment, settings }: { roleId: string; alignment:
     <div className="flex items-center gap-3">
       <RoleArt art={roleArt(roleId, settings)} alignment={alignment} size={56} />
       <div className="text-left">
-        <div className="eyebrow !text-[0.62rem]">You are{settings.bollywood ? '' : ' the'}</div>
+        <div className="eyebrow !text-xs">You are{settings.bollywood ? '' : ' the'}</div>
         <div className="brand-title text-2xl font-bold">{roleShort(roleId, settings)}</div>
         {settings.bollywood && <div className="text-xs text-mute">({ROLES[roleId].name})</div>}
       </div>
@@ -588,7 +590,7 @@ function Notebook({ view }: { view: ClientView }) {
   const results = view.me!.privateResults;
   return (
     <div className="mt-4 rounded-xl border border-line/70 bg-black/30 p-3 text-left text-sm">
-      <div className="eyebrow mb-2 !text-[0.62rem]">Private notebook</div>
+      <div className="eyebrow mb-2 !text-xs">Private notebook</div>
       {results.length === 0 ? (
         <p className="text-mute">No private messages yet.</p>
       ) : (
@@ -942,7 +944,7 @@ function NightOptionCard({ view, option, submitted, send, pick, setPick }: { vie
           if (option.targetKind === 'player') {
             return (
               <PlayerChoice key={t} view={view} id={t} selected={selected} disabled={locked || (busy && !instant)} onPick={() => choose(t)}>
-                {familyOn[t]?.length ? <span className="block text-[0.75rem] font-semibold text-ember">🗡 {familyOn[t].join(', ')}</span> : null}
+                {familyOn[t]?.length ? <span className="block text-xs font-semibold text-ember">🗡 {familyOn[t].join(', ')}</span> : null}
               </PlayerChoice>
             );
           }
@@ -1026,7 +1028,7 @@ function MafiaVotes({ view }: { view: ClientView }) {
               : `Pick the same person. If picks differ, most picks wins; a tie goes to ${plan.leaderLabel === mine?.label ? 'you' : plan.leaderLabel}.`}
         </p>
       )}
-      <p className="mt-2 text-[0.7rem] text-mute">Names are hidden here on purpose: numbers change every night.</p>
+      <p className="mt-2 text-xs text-mute">Names are hidden here on purpose: numbers change every night.</p>
     </div>
   );
 }
@@ -1170,7 +1172,7 @@ function Tally({ view }: { view: ClientView }) {
           </ul>
         </details>
       )}
-      <p className="pt-1 text-[0.7rem] text-mute">{themeText('Weighted totals (the Judge’s vote counts extra).', view.settings)}</p>
+      <p className="pt-1 text-xs text-mute">{themeText('Weighted totals (the Judge’s vote counts extra).', view.settings)}</p>
     </div>
   );
 }
@@ -1258,9 +1260,9 @@ export function GameOverPanel({ view, serverNow, hostControls }: { view: ClientV
                     <li key={p.id} className={`flex items-center gap-2.5 rounded-xl border p-2 ${GROUP_BORDER[grp.key]}`}>
                       <Avatar name={p.name} photo={p.photo} dead={!p.alive} size={48} />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-base font-bold leading-tight text-bone">
-                          {p.name} {winners.has(p.id) && <span className="text-gold">🏆</span>}
-                        </div>
+                        <FitName name={p.name + (winners.has(p.id) ? '   ' : '')} className="font-bold leading-tight text-bone">
+                          {winners.has(p.id) && <span className="text-gold">🏆</span>}
+                        </FitName>
                         {label && (
                           <div className={`truncate text-sm font-semibold leading-tight ${GROUP_TEXT[grp.key]}`}>
                             {label.main}
@@ -1290,7 +1292,7 @@ export function GameOverPanel({ view, serverNow, hostControls }: { view: ClientV
                     <div className="text-xs font-bold tracking-[0.14em] text-gold uppercase">
                       {a.emoji} {a.title}
                     </div>
-                    <div className="truncate text-base font-bold leading-tight text-bone">{p.name}</div>
+                    <FitName name={p.name} className="font-bold leading-tight text-bone" />
                     <div className="truncate text-xs text-mute">{a.detail}</div>
                   </div>
                 </li>

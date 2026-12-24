@@ -548,6 +548,22 @@ export const sounds = {
     tone(880, 0, 0.12, { type: 'triangle', gain: 0.04, wet: false });
     tone(1318.5, 0.06, 0.25, { type: 'sine', gain: 0.03 });
   },
+  /** A tie: two blades meet, then a nervous string tremolo. */
+  clash() {
+    [1870, 2790, 4130, 5390].forEach((f, i) => tone(f, 0, 1.1 - i * 0.18, { type: 'triangle', gain: 0.045 - i * 0.008, attack: 0.002 }));
+    noiseBurst(0, 0.12, 0.2, 5200);
+    tone(62, 0, 0.7, { type: 'sine', gain: 0.22, attack: 0.004, slideTo: 38, wet: false });
+    for (let i = 0; i < 12; i++) tone(i % 2 ? 233.08 : 220, 0.6 + i * 0.08, 0.1, { type: 'sawtooth', gain: 0.025, attack: 0.005, filter: 1500 });
+  },
+  /** One vote landing in the count: a soft wooden knock. */
+  pip() {
+    tone(430, 0, 0.09, { type: 'triangle', gain: 0.07, attack: 0.002, slideTo: 260, wet: false });
+  },
+  /** Someone sat down at the table: a warm two-note chime. */
+  join() {
+    bell(659.25, 0, 0.05, 0.9);
+    bell(987.77, 0.11, 0.045, 1.2);
+  },
   /** Last seconds of a timer. */
   tick() {
     tone(1200, 0, 0.05, { type: 'square', gain: 0.012, wet: false, filter: 3000 });

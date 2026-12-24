@@ -535,6 +535,20 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
     else if (caught(round).length) set({ round, stage: 'chance' });
     else reveal(round);
   };
+  // The show has a sound: a chime per vote, suspense when someone is caught, a gong as the name drops.
+  const { play } = useFx();
+  const heard = useRef(`${game.stage}${r.votes.length}`);
+  useEffect(() => {
+    const now = `${game.stage}${r.votes.length}`;
+    if (heard.current === now) return; // a reload stays quiet
+    heard.current = now;
+    if (game.stage === 'vote' && r.votes.length) play('seal');
+    if (game.stage === 'chance') play('clash');
+    if (game.stage !== 'reveal') return;
+    play('riser');
+    const t = setTimeout(() => play('gong'), 1600);
+    return () => clearTimeout(t);
+  }, [game.stage, r.votes.length]);
   const namesOf = (list: number[]) => list.map((i) => game.players[i]).join(' & ');
   const stop = async () => {
     if (await confirm({ title: 'Stop the game?', body: 'This ends the game for everyone.', confirm: 'Stop' })) setGame(null);

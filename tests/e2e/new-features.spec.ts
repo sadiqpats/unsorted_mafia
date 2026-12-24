@@ -75,10 +75,15 @@ test('the vote count plays before the result, and the game-over screens show awa
   await hostTo(t.host, 'Day');
   for (const s of t.seats) await closeMoment(s.page);
   await advanceTo({ host: t.host } as never, 'Vote');
-  const picks = ['P2', 'P1', 'P2', 'P2', 'P1'];
-  for (let i = 0; i < 5; i++) await vote(t.seats[i], picks[i]);
+  // Two innocents, so this vote never ends the game.
+  await t.host.getByRole('button', { name: /Show roles/ }).click();
+  const names: string[] = [];
+  for (const s of t.seats) if (!(await t.host.locator(`li[data-player="${s.name}"] [data-testid="role"]`).innerText()).includes('Mafia')) names.push(s.name);
+  const [out, other] = names;
+  let extra = 0;
+  for (const s of t.seats) await vote(s, s.name === out ? other : s.name === other || extra++ < 2 ? out : other);
   await expect(t.tv.getByTestId('vote-count')).toBeVisible({ timeout: 20_000 });
-  await expect(t.tv.getByTestId('vote-count').locator('.vc-row').first()).toContainText('P2');
+  await expect(t.tv.getByTestId('vote-count').locator('.vc-row').first()).toContainText(out);
   await t.tv.waitForTimeout(1400);
   await shot(t.tv, 'B1-tv-vote-count');
   await shot(t.seats[2].page, 'B2-phone-vote-count');
@@ -91,7 +96,7 @@ test('the vote count plays before the result, and the game-over screens show awa
   await expect(t.tv.getByTestId('tv-awards')).toContainText('Most suspected', { timeout: 30_000 });
   await t.tv.waitForTimeout(4000);
   await shot(t.tv, 'B4-tv-over');
-  await expect(t.seats[2].page.getByTestId('awards')).toContainText('P2', { timeout: 30_000 });
+  await expect(t.seats[2].page.getByTestId('awards')).toContainText(out, { timeout: 30_000 });
   await shot(t.seats[2].page, 'B5-phone-over', true);
 });
 

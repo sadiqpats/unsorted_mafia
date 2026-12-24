@@ -49,7 +49,7 @@ export default function Landing() {
             </Link>
           </div>
           <p className="mt-4 text-sm text-mute">
-            First time? Read the <Link to="/guide" className="text-gold underline underline-offset-4">5-minute guide</Link>.
+            First time? Read the <Link to="/guide" className="inline-block py-2.5 text-gold underline underline-offset-4">5-minute guide</Link>.
           </p>
         </section>
 
@@ -64,7 +64,7 @@ export default function Landing() {
               ['IV', 'Night & day', 'At night everyone taps a choice in secret. By day, argue, accuse and vote someone out.'],
             ].map(([n, t, d]) => (
               <li key={n} className="card p-5">
-                <div className="font-[family-name:var(--font-display)] text-3xl text-crimson">{n}</div>
+                <div className="font-[family-name:var(--font-display)] text-3xl text-ember">{n}</div>
                 <h3 className="mt-2 font-[family-name:var(--font-display)] text-lg tracking-wide text-gold">{t}</h3>
                 <p className="mt-2 text-sm text-mute">{d}</p>
               </li>

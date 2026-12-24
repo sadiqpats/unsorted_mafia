@@ -17,7 +17,7 @@
   --color-bone: #eee6d8;
   --color-mute: #a69c90;
   --color-good: #d8c59a;
-  --color-neutral: #9d8ccc;
+  --color-neutral: #b3a4e0;
   --color-ok: #6fb38a;
   --font-display: 'Cinzel', 'Times New Roman', serif;
   --font-serif: 'Cormorant Garamond', Georgia, serif;
@@ -154,7 +154,7 @@ body.night-mode {
   color: var(--color-bone);
   font-size: 1rem;
 }
-.field::placeholder { color: #6f6660; }
+.field::placeholder { color: #8f857c; }
 
 .chip {
   display: inline-flex;
@@ -162,16 +162,27 @@ body.night-mode {
   gap: 0.35rem;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
   border: 1px solid var(--color-line);
   background: rgba(255, 255, 255, 0.03);
 }
 
+/* A name on one line: long names shrink to fit their box (never under 12 px) before they are cut. */
+.fit-name { display: block; width: 100%; min-width: 0; container-type: inline-size; }
+.fit-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(0.75rem, calc(175cqw / var(--n)), var(--max, 1rem)); }
+
+/* A TV is read from across the room: every size grows with the screen (16 px at 720p, 24 px at 1080p), labels are never tiny. */
+@media (min-width: 768px) and (min-height: 420px) and (orientation: landscape) {
+  html:has(.tv-page, .bolly[data-testid='tv']) { font-size: max(16px, min(2.222vh, 1.25vw)); }
+}
+.tv-page .eyebrow { font-size: 0.9rem; }
+.tv-page .chip { font-size: 0.95rem; }
+
 .eyebrow {
   font-family: var(--font-display);
-  font-size: 0.72rem;
-  letter-spacing: 0.32em;
+  font-size: 0.78rem;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
   color: var(--color-gold);
 }
@@ -180,7 +191,7 @@ body.night-mode {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--color-gold-dim);
+  color: var(--color-gold);
 }
 .divider-ornament::before,
 .divider-ornament::after {
@@ -633,7 +644,7 @@ body.fx-shake .moments-body { animation: fx-jolt 0.5s cubic-bezier(0.36, 0.07, 0
 .mc-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mc-initials { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 18%; font-family: var(--font-display); font-size: calc(var(--w) * 0.34); color: #e2c27d; }
 .mc-namebar { position: absolute; left: 0; right: 0; bottom: 0; padding: 8% 6% 6%; display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, transparent, rgba(0,0,0,0.85) 45%); text-align: center; }
-.mc-name { font-weight: 800; font-size: calc(var(--w) * 0.13); line-height: 1.05; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.8); overflow-wrap: anywhere; }
+.mc-name { font-weight: 800; font-size: min(calc(var(--w) * 0.13), calc(var(--w) * 1.5 / var(--n, 1))); line-height: 1.05; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.8); overflow-wrap: anywhere; }
 .mc-role { margin-top: 2px; font-family: var(--font-serif); font-style: italic; font-size: calc(var(--w) * 0.075); color: #f0dfc2; }
 .mc-what { padding: 0.3em 1em; border-radius: 999px; font-weight: 800; letter-spacing: 0.04em; font-size: clamp(0.9rem, 2.8vh, 1.6rem); animation: fade-up 0.5s ease calc(var(--d) + 1.4s) both; }
 .moments-phone .mc-what { font-size: 0.85rem; }
@@ -896,7 +907,7 @@ p { text-wrap: pretty; }
 .fc-photo.is-out img, .fc-photo.is-out .fc-initials { opacity: 0.55; }
 .fc-initials { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-display); font-size: calc(var(--cw, var(--w)) * 0.4); color: #e2c27d; }
 .fc-out { position: absolute; right: 5%; bottom: 5%; display: grid; place-items: center; width: 26%; aspect-ratio: 1; border-radius: 50%; font-size: calc(var(--cw, var(--w)) * 0.15); background: rgba(10, 8, 9, 0.85); color: #f6ecd9; }
-.fc-name { margin-top: 0.7vh; max-width: 100%; text-align: center; font-weight: 800; line-height: 1.05; font-size: calc(var(--cw, var(--w)) * 0.19); color: #fff; overflow-wrap: anywhere; }
+.fc-name { margin-top: 0.7vh; max-width: 100%; text-align: center; font-weight: 800; line-height: 1.05; font-size: min(calc(var(--cw, var(--w)) * 0.19), calc(var(--cw, var(--w)) * 1.75 / var(--n, 1))); color: #fff; overflow-wrap: anywhere; }
 .fc-role { margin-top: 0.3vh; max-width: 100%; text-align: center; font-weight: 700; line-height: 1.1; font-size: calc(var(--cw, var(--w)) * 0.14); color: var(--tc); }
 .fc-role small { display: block; font-size: 0.75em; font-weight: 600; color: rgba(246, 236, 217, 0.6); }
 .fs-phone { justify-content: flex-start; padding: 5vh 4vw 4vh; gap: 2vh; }
@@ -1113,7 +1124,7 @@ p { text-wrap: pretty; }
 .vc-row:first-child { border-color: rgba(224, 71, 63, 0.6); }
 .vc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: clamp(0.95rem, 2.8vh, 1.6rem); color: #fff; }
 .vc-pips { display: flex; flex-wrap: wrap; gap: 0.35rem; min-height: 1.5em; }
-.vc-pip { display: inline-grid; place-items: center; width: clamp(1.15rem, 3.2vh, 2rem); height: clamp(1.15rem, 3.2vh, 2rem); border-radius: 50%; font-size: clamp(0.5rem, 1.3vh, 0.8rem); font-weight: 800; color: #1a0d0e; background: radial-gradient(circle at 35% 30%, #ffe6a8, #c9a45c); box-shadow: 0 0 10px rgba(226, 194, 125, 0.45); opacity: 0; animation: vc-pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.vc-pip { display: inline-grid; place-items: center; width: clamp(1.15rem, 3.2vh, 2rem); height: clamp(1.15rem, 3.2vh, 2rem); border-radius: 50%; font-size: clamp(0.62rem, 1.5vh, 0.9rem); font-weight: 800; color: #1a0d0e; background: radial-gradient(circle at 35% 30%, #ffe6a8, #c9a45c); box-shadow: 0 0 10px rgba(226, 194, 125, 0.45); opacity: 0; animation: vc-pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .vc-row:first-child .vc-pip { background: radial-gradient(circle at 35% 30%, #ffb3a8, #d0392f); color: #fff; box-shadow: 0 0 10px rgba(224, 71, 63, 0.55); }
 @keyframes vc-pop { from { opacity: 0; transform: translateY(-14px) scale(0.3); } to { opacity: 1; transform: none; } }
 .vc-num { font-family: var(--font-display); font-size: clamp(1.1rem, 3.4vh, 2rem); color: #e2c27d; font-variant-numeric: tabular-nums; animation: vc-pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1) both; }

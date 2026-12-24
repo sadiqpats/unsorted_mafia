@@ -5,7 +5,7 @@ import type { Settings } from '../../shared/settings';
 import type { ClientView, PublicPlayer } from '../../shared/view-types';
 import { finale, type FinaleGroup } from '../lib/finale';
 import { serverUrl } from '../lib/server';
-import { MomentCard } from './Moments';
+import { longestWord, MomentCard, VoteCount, voteRows } from './Moments';
 import { Confetti, winHeadline } from './ui';
 
 /**
@@ -85,7 +85,7 @@ function Card({ p, group, view, at }: { p: PublicPlayer; group: FinaleGroup['key
           </span>
         )}
       </div>
-      <div className="fc-name">{p.name}</div>
+      <div className="fc-name" style={{ ['--n' as string]: longestWord(p.name) }}>{p.name}</div>
       {label && (
         <div className="fc-role">
           {label.main}
@@ -125,6 +125,8 @@ export function FinaleShow({ view, variant, elapsed, persist = false }: { view: 
   }, [variant, view.players.length]);
   const g = view.game!;
   const win = g.winner;
+  // The house rules decide whether the count is public.
+  const votes = fin.byVote && g.lastVerdict && view.settings.voteReveal !== 'outcome' ? voteRows(g.lastVerdict) : [];
   const cards = (grp: FinaleGroup) => (
     <div className="fs-row">
       {grp.players.map((p) => (
@@ -142,10 +144,11 @@ export function FinaleShow({ view, variant, elapsed, persist = false }: { view: 
     >
       {fin.lead > 0 && (
         <div className="fs-victims" style={{ ['--at' as string]: at(fin.lead) }} data-testid="final-victims">
-          <p className="moments-title">Last night…</p>
+          <p className="moments-title">{fin.byVote ? 'The town has spoken' : 'Last night…'}</p>
+          {votes.length > 0 && <VoteCount rows={votes} view={view} step={1.2 / votes.reduce((s, r) => s + Math.min(Math.round(r.weight), 12), 0)} from={0.3 - elapsed} />}
           <div className="moments-cards">
             {g.finalVictims.map((id, i) => (
-              <MomentCard key={id} view={view} card={{ id, kind: 'killed' }} width={variant === 'tv' ? 'min(28vh, 22vw)' : g.finalVictims.length > 1 ? 'min(34vw, 22vh)' : 'min(52vw, 27vh)'} delay={fin.victimAt[i] - elapsed} />
+              <MomentCard key={id} view={view} card={{ id, kind: fin.byVote ? 'voted' : 'killed' }} width={variant === 'tv' ? 'min(28vh, 22vw)' : g.finalVictims.length > 1 ? 'min(34vw, 22vh)' : 'min(52vw, 27vh)'} delay={fin.victimAt[i] - elapsed} />
             ))}
           </div>
         </div>

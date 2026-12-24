@@ -8,12 +8,12 @@ import { cardDelays, IMPACT } from './reveal';
  * a suspense beat ("And the Mafia were…"), then the Mafia (with the Godfather), then the
  * neutral characters, then the Town — first the special characters, then the villagers — and
  * only then the winner. Times are seconds after the game ends (the "The End" curtain takes the
- * first 2.2 s). When a night kill ended the game, all of it waits `lead` seconds while the town
+ * first 2.2 s). When a night kill or a vote ended the game, all of it waits `lead` seconds while the town
  * first learns who died.
  */
 export type FinaleGroupKey = 'mafia' | 'neutral' | 'special' | 'villager';
 export type FinaleGroup = { key: FinaleGroupKey; title: string; players: PublicPlayer[]; start: number };
-export type Finale = { lead: number; victimAt: number[]; suspenseAt: number; groups: FinaleGroup[]; cardAt: Map<string, number>; end: number };
+export type Finale = { /** A vote (not a night kill) ended the game. */ byVote: boolean; lead: number; victimAt: number[]; suspenseAt: number; groups: FinaleGroup[]; cardAt: Map<string, number>; end: number };
 
 /** Keep in step with FIN in scripts/lights.mjs. */
 export const FINALE = { suspenseAt: 2.2, suspenseFor: 2.0, head: 0.3, mafiaStep: 0.9, neutralStep: 0.5, specialStep: 0.35, villagerStep: 0.15, groupGap: 0.6, tail: 1.0 };
@@ -33,7 +33,10 @@ const VICTIM_HOLD = 2.6;
 
 export function finale(view: ClientView): Finale {
   const { players, settings } = view;
-  const victimAt = cardDelays(finaleNews(view), (view.game?.finalVictims ?? []).map(() => 'killed' as const), 0);
+  const news = finaleNews(view);
+  const byVote = news.some((n) => n.tag === 'voteout');
+  const shown = byVote || news.some((n) => n.tag === 'kill') ? (view.game?.finalVictims ?? []) : []; // not when the host ended it
+  const victimAt = cardDelays(news, shown.map(() => (byVote ? 'voted' : 'killed')), 0);
   const lead = victimAt.length ? victimAt[victimAt.length - 1] + IMPACT.killed + VICTIM_HOLD : 0;
   const by = (k: FinaleGroupKey) => players.filter((p) => finaleGroupOf(p, settings) === k);
   // The Godfather last in the Mafia line, so the members come first.
@@ -51,5 +54,5 @@ export function finale(view: ClientView): Finale {
   add('neutral', 'Neutral', by('neutral'), FINALE.neutralStep);
   add('special', 'Special powers', by('special'), FINALE.specialStep);
   add('villager', 'Villagers', by('villager'), FINALE.villagerStep);
-  return { lead, victimAt, suspenseAt: lead + FINALE.suspenseAt, groups, cardAt, end: t + FINALE.tail };
+  return { byVote, lead, victimAt, suspenseAt: lead + FINALE.suspenseAt, groups, cardAt, end: t + FINALE.tail };
 }

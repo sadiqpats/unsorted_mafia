@@ -36,7 +36,7 @@ export function RoleDetails({
       {!compact && <p className="mt-3 text-sm text-bone/90">{t(role.description)}</p>}
       <dl className="mt-4 w-full space-y-3 text-left text-sm">
         <div className="rounded-xl border border-line/70 bg-black/30 p-3">
-          <dt className="eyebrow mb-1 !text-[0.62rem]">Ability</dt>
+          <dt className="eyebrow mb-1 !text-xs">Ability</dt>
           <dd>
             {t(role.abilityText)}
             {roleId === 'judge' && settings && <span className="text-gold"> (×{settings.judgeWeight} this game)</span>}
@@ -44,17 +44,17 @@ export function RoleDetails({
         </div>
         {!compact && (
           <div className="rounded-xl border border-line/70 bg-black/30 p-3">
-            <dt className="eyebrow mb-1 !text-[0.62rem]">How to use it</dt>
+            <dt className="eyebrow mb-1 !text-xs">How to use it</dt>
             <dd>{t(role.howTo)}</dd>
           </div>
         )}
         <div className="rounded-xl border border-line/70 bg-black/30 p-3">
-          <dt className="eyebrow mb-1 !text-[0.62rem]">Win condition</dt>
+          <dt className="eyebrow mb-1 !text-xs">Win condition</dt>
           <dd>{t(role.winCondition)}</dd>
         </div>
         {abilities && abilities.some((a) => a.charges !== null || a.source === 'stolen') && (
           <div className="rounded-xl border border-gold/30 bg-gold/5 p-3">
-            <dt className="eyebrow mb-1 !text-[0.62rem]">Your powers</dt>
+            <dt className="eyebrow mb-1 !text-xs">Your powers</dt>
             <dd className="space-y-1">
               {abilities.map((a) => (
                 <div key={a.abilityId} className="flex justify-between gap-2">
@@ -216,7 +216,7 @@ export function PrivacyShield({ children, label = 'Open your secret panel', auto
   }
   return (
     <div className="card panel-open relative p-4" onPointerDown={arm} onKeyDown={arm}>
-      <span className="eyebrow pointer-events-none absolute left-4 top-[1.15rem] !text-[0.62rem]" aria-hidden="true">
+      <span className="eyebrow pointer-events-none absolute left-4 top-[1.15rem] !text-xs" aria-hidden="true">
         🔒 For your eyes only
       </span>
       <button className="btn btn-ghost absolute right-3 top-3 !min-h-9 !px-3 !py-1 text-xs" onClick={() => setOpen(false)}>

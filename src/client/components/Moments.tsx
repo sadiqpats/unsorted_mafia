@@ -2,9 +2,10 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { roleTitle } from '../../shared/roles';
 import { TIE_SECONDS } from '../../shared/settings';
+import type { Verdict } from '../../shared/types';
 import type { ClientView, PublicPlayer } from '../../shared/view-types';
 import { serverUrl } from '../lib/server';
-import { usePrefs } from '../lib/prefs';
+import { useFx, usePrefs } from '../lib/prefs';
 import { cardDelays, MOMENT_AT } from '../lib/reveal';
 
 /**
@@ -22,6 +23,14 @@ export type MomentCardData = { id: string; kind: MomentKind; /** Votes, when the
 export type Moment = { key: number; title: string; cards: MomentCardData[]; note: string | null; mafiaLeft: number | null; seconds: number; superpower?: boolean; tie?: boolean; sticky?: boolean; tally?: VoteRow[]; delays: number[]; leaving?: boolean };
 /** One row of the vote count: who got how many votes (and, when votes are public, from whom). */
 export type VoteRow = { id: string; weight: number; voters: string[] };
+
+/** The top of a public vote count, without the players shown another way. */
+export const voteRows = (v: Pick<Verdict, 'tally' | 'votes'>, except: string[] = []): VoteRow[] =>
+  Object.entries(v.tally)
+    .filter(([id, w]) => w > 0 && !except.includes(id))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([id, weight]) => ({ id, weight, voters: Object.entries(v.votes).filter(([, t]) => (t ?? 'abstain') === id).map(([voter]) => voter) }));
 
 /** How long a moment takes to fade away (.moments-out in index.css). */
 const LEAVE_MS = 220;
@@ -68,11 +77,7 @@ export function useMoments(view: ClientView | null, { maxSeconds = 60, sticky = 
       // The count, when the house rules make it public: votes land one by one before the knife falls.
       // Once the host has decided, the result is the news, not the tie.
       const tied = v.eliminatedId || v.decidedByHost ? [] : (v.tied ?? []);
-      const tally: VoteRow[] = Object.entries(v.tally)
-        .filter(([id, w]) => w > 0 && !tied.includes(id))
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([id, weight]) => ({ id, weight, voters: Object.entries(v.votes).filter(([, t]) => (t ?? 'abstain') === id).map(([voter]) => voter) }));
+      const tally = voteRows(v, tied);
       next = { title: 'The town has spoken', cards: v.eliminatedId ? [{ id: v.eliminatedId, kind: 'voted' }] : [], note: v.eliminatedId ? null : 'Nobody was voted out.', mafiaLeft: left, seconds: secs, tally: tally.length ? tally : undefined };
       if (tied.length > 1)
         next = {
@@ -123,13 +128,16 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
+/** Letters in a name's longest word: long ones are printed smaller instead of breaking mid-word. */
+export const longestWord = (name: string) => Math.max(1, ...name.split(/\s+/).map((w) => w.length));
+
 /** The card face: the player's photo, their name, and (when public) what they were. */
 function Face({ p, role }: { p: PublicPlayer; role: string | null }) {
   return (
     <>
       {p.photo ? <img src={serverUrl(p.photo)} alt="" draggable={false} className="mc-photo" /> : <span className="mc-initials">{initials(p.name)}</span>}
       <span className="mc-namebar">
-        <span className="mc-name">{p.name}</span>
+        <span className="mc-name" style={{ ['--n' as string]: longestWord(p.name) }}>{p.name}</span>
         {role && <span className="mc-role">{role}</span>}
       </span>
     </>
@@ -286,10 +294,17 @@ export function MomentsOverlay({ moment, view, variant, clock, onClose }: { mome
 }
 
 /** The vote count: each row fills with its votes, one pip at a time, the leader last to finish. */
-function VoteCount({ rows, view, step, from = 0.3 }: { rows: VoteRow[]; view: ClientView; step: number; from?: number }) {
+export function VoteCount({ rows, view, step, from = 0.3 }: { rows: VoteRow[]; view: ClientView; step: number; from?: number }) {
   // The leader's row comes first on screen but fills last, and each total lands with its last vote.
+  const { play } = useFx();
   const size = (r: VoteRow) => Math.min(Math.round(r.weight), 12);
   const startOf = (i: number) => rows.slice(i + 1).reduce((s, r) => s + size(r), 0);
+  // A soft wooden knock as each vote lands.
+  useEffect(() => {
+    const total = rows.reduce((s, r) => s + size(r), 0);
+    const timers = Array.from({ length: total }, (_, i) => from + i * step).filter((t) => t >= 0).map((t) => setTimeout(() => play('pip'), t * 1000));
+    return () => timers.forEach(clearTimeout);
+  }, []);
   return (
     <ul className="vc" data-testid="vote-count" aria-label="Vote count">
       {rows.map((r, row) => {

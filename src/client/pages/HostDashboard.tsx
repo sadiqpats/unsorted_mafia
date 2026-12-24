@@ -182,7 +182,7 @@ function RoleEditor({ view, onChange }: { view: ClientView; onChange: (r: Record
         <span className={`chip ${d.total === s.playerCount ? 'text-ok' : 'text-ember'}`}>
           {d.total}/{s.playerCount} roles
         </span>
-        <button className="ml-auto text-gold underline underline-offset-4" onClick={() => onChange(suggestDistribution(s.playerCount))}>
+        <button className="ml-auto min-h-10 px-1 text-sm text-gold underline underline-offset-4" onClick={() => onChange(suggestDistribution(s.playerCount))}>
           Use suggested
         </button>
       </div>
@@ -192,11 +192,11 @@ function RoleEditor({ view, onChange }: { view: ClientView; onChange: (r: Record
           const c = s.roles[id] ?? 0;
           const a = roleAlignment(id, s);
           return (
-            <li key={id} className={`flex items-center gap-3 rounded-xl border p-2 ${c > 0 ? 'border-line' : 'border-line/40 opacity-70'}`}>
+            <li key={id} className={`flex items-center gap-3 rounded-xl border p-2 ${c > 0 ? 'border-line' : 'border-line/40 opacity-85'}`}>
               <RoleArt art={roleArt(id, s)} alignment={a} size={40} />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">
-                  {roleTitle(id, s)} {r.unique && <span className="text-[0.65rem] text-mute">(max 1)</span>}
+                  {roleTitle(id, s)} {r.unique && <span className="text-xs text-mute">(max 1)</span>}
                 </div>
                 <div className="text-xs text-mute">
                   <AlignmentBadge alignment={a} />
@@ -689,7 +689,7 @@ function HostGame({ view, send, serverNow }: GameProps) {
                 }}
               >
                 <input className="field" value={msg} maxLength={240} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Five-minute break!" aria-label="Announcement text" />
-                <button className="btn btn-gold" disabled={!msg.trim() || busy}>
+                <button className="btn btn-gold shrink-0" disabled={!msg.trim() || busy}>
                   Send
                 </button>
               </form>

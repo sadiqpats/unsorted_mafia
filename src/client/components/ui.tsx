@@ -30,7 +30,7 @@ export function BrandMark({ compact = false, label = 'MAFIA NIGHT', to = '/mafia
       {label && (
         <Link
           to={to}
-          className={`hidden whitespace-nowrap border-l border-line pl-3 font-[family-name:var(--font-display)] tracking-[0.16em] text-gold focus-ring rounded sm:inline ${compact ? 'text-[0.7rem]' : 'text-sm'}`}
+          className={`hidden whitespace-nowrap border-l border-line pl-3 font-[family-name:var(--font-display)] tracking-[0.16em] text-gold focus-ring rounded sm:inline ${compact ? 'text-xs' : 'text-sm'}`}
         >
           {label}
         </Link>
@@ -201,6 +201,18 @@ export function RoomPill({ code, status }: { code: string; status: ConnStatus })
 }
 
 /** A slim bar for "x of y" (players joined, choices locked in, votes in). Counts only — never who. */
+/** A player's name on one line, shrunk to fit when it is long (`max` = its normal size). */
+export function FitName({ name, max, className = '', children }: { name: string; max?: string; className?: string; children?: ReactNode }) {
+  return (
+    <span className={`fit-name ${className}`} style={{ ['--n' as string]: Math.max(1, name.length), ...(max ? { ['--max' as string]: max } : {}) }}>
+      <span>
+        {name}
+        {children}
+      </span>
+    </span>
+  );
+}
+
 export function Progress({ done, total, label, className = '' }: { done: number; total: number; label: ReactNode; className?: string }) {
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   return (
@@ -486,7 +498,7 @@ export function Feed({ entries, limit = 30, inGame = false }: { entries: LogEntr
     <ol className="space-y-2" aria-label="Game announcements">
       {list.map((e) => (
         <li key={e.seq} className={`rounded-lg border-l-2 px-3 py-1.5 text-sm ${e.kind === 'gameover' ? 'border-gold bg-gold/10' : e.kind === 'morning' || e.kind === 'verdict' ? 'border-crimson bg-white/[0.02]' : e.kind === 'correction' || e.kind === 'gm' ? 'border-gold/60 bg-white/[0.02]' : 'border-line'}`}>
-          {e.round > 0 && <span className="mr-2 text-[0.65rem] uppercase tracking-wider text-mute">R{e.round}</span>}
+          {e.round > 0 && <span className="mr-2 text-xs uppercase tracking-wider text-mute">R{e.round}</span>}
           {e.text}
         </li>
       ))}

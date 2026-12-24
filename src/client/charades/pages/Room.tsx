@@ -391,7 +391,7 @@ function TeamInvite({ view, team, url, send }: { view: CView; team: TeamIdx; url
   return (
     <div className={`score-tile team-${team} space-y-2 text-left`}>
       <form onSubmit={save}>
-        <label className="text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-white/70" htmlFor={`team-name-${team}`}>
+        <label className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70" htmlFor={`team-name-${team}`}>
           Team name
         </label>
         <input id={`team-name-${team}`} className="field !min-h-10 !py-1.5" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} onBlur={() => save()} />

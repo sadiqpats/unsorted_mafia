@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advanceTo, closeMoment, newPhone, nightAct, revealAndAck, setupTable, skipRest } from './helpers';
+import { advanceTo, closeMoment, newPhone, nightAct, revealAndAck, setupTable, skipRest, vote } from './helpers';
 
 test('ghosts guess the Mafia, and a night kill that ends the game shows the victim before The End', async ({ browser }) => {
   test.setTimeout(400_000);
@@ -46,4 +46,32 @@ test('ghosts guess the Mafia, and a night kill that ends the game shows the vict
   await expect(tv.getByTestId('final-victims')).toBeHidden({ timeout: 20_000 });
   await expect(tv.getByTestId('tv-awards')).toContainText('Best ghost');
   await expect(tv.getByTestId('tv-awards')).toContainText(v[0].name);
+});
+
+test('a vote that ends the game shows the count and who was voted out, then the finale', async ({ browser }) => {
+  const t = await setupTable(browser, 5, { mafia: 1, villager: 4 });
+  const tv = await newPhone(browser);
+  await tv.setViewportSize({ width: 1280, height: 720 });
+  await tv.goto(`/tv/${t.code}`);
+  for (const s of t.seats) await revealAndAck(s);
+  await advanceTo(t, 'Vote');
+  const m = t.byRole('Mafia')[0];
+  const v = t.byRole('Villager');
+  for (const s of [m, ...v]) {
+    await closeMoment(s.page);
+    await vote(s, s === m ? v[0].name : m.name).catch((e) => {
+      if (s !== v[3]) throw e; // the last vote ends the game: its phone has already moved on
+    });
+  }
+  for (const p of [tv, v[1].page]) {
+    const last = p.getByTestId('final-victims');
+    await expect(last).toContainText('The town has spoken', { timeout: 20_000 });
+    await expect(last.getByTestId('vote-count').locator('.vc-row').first()).toContainText(m.name);
+    await expect(last.getByTestId('moment-card')).toHaveAttribute('data-player', m.name);
+    await expect(last).toContainText('Voted out');
+  }
+  await tv.waitForTimeout(1200);
+  if (process.env.SHOTS) await Promise.all([tv.screenshot({ path: `${process.env.SHOTS}/lastvote-tv.png` }), v[1].page.screenshot({ path: `${process.env.SHOTS}/lastvote-ph.png` })]);
+  await expect(tv.getByTestId('final-victims')).toBeHidden({ timeout: 20_000 });
+  await expect(tv.getByTestId('tv-finale')).toContainText('Town', { timeout: 30_000 });
 });

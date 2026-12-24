@@ -125,10 +125,10 @@ export default function Join() {
           {busy ? 'Joining…' : rejoin ? 'Reclaim my seat' : 'Join room'}
         </button>
         <div className="flex flex-col items-center gap-2 text-sm text-mute">
-          <button type="button" className="underline underline-offset-4" onClick={() => setRejoin((r) => !r)}>
+          <button type="button" className="min-h-11 py-2.5 underline underline-offset-4" onClick={() => setRejoin((r) => !r)}>
             {rejoin ? 'Join as a new player instead' : 'Already in this game on another device? Rejoin'}
           </button>
-          <Link to="/guide" className="underline underline-offset-4">
+          <Link to="/guide" className="min-h-11 py-2.5 underline underline-offset-4">
             How to play
           </Link>
         </div>

@@ -89,7 +89,7 @@ export function MovieCard({ card, big = false, tv = false }: { card: CardView; b
       )}
       {card.leads.length > 0 && (
         <div className="mt-4 text-center">
-          <p className="text-[0.65rem] font-semibold uppercase tracking-[0.3em] text-white/60">Starring</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-white/60">Starring</p>
           <p className="mt-1 text-sm font-semibold text-white">{card.leads.join(' · ')}</p>
         </div>
       )}
