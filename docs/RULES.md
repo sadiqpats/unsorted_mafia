@@ -106,3 +106,7 @@ Dawn order: Thief steal (85), then Imposter revive (90). A power stolen earlier 
 | Revival hands the Mafia side parity | The game ends immediately with a Mafia win. |
 | Host correction (eliminate/restore) | Always announced publicly and logged. Victory is re-checked. |
 | Late join (off by default) | Late joiners become Villagers. |
+
+## Ghosts and the last night
+- **Best ghost:** every eliminated player can secretly name the Mafia (as many names as there are Mafia) from their secret panel, and change it until the game ends. The most Mafia named wins; the first to lock in wins a tie. Every dead player gets the same panel, the dead Mafia too, but the Mafia and the Godfather can't win it. Off when the dead can see every role.
+- **A night kill that ends the game** is shown first (the victim's card, without their role), then "The End" and the finale.

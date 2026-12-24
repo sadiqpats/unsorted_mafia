@@ -1,3 +1,4 @@
+import { accused, caught, roundPoints } from '../../src/client/draw/score';
 import { describe, expect, it } from 'vitest';
 import { autoPick, freshAuto, imposterCount, pickFits, type Auto, type Pick } from '../../src/client/draw/imposters';
 import { BOLLYWOOD, OBJECTS } from '../../src/client/draw/words';
@@ -77,5 +78,34 @@ describe('Draw the Imposter: how many imposters', () => {
         for (const part of c.w.toLowerCase().split(/[^a-z]+/).filter((x) => x.length >= 4 && !STOP.has(x))) expect(c.hint.toLowerCase()).not.toContain(part);
       }
     }
+  });
+});
+
+describe('the vote and the points', () => {
+  const round = (imposters: number[], votes: number[], steal = false) => ({ imposters, votes, steal, size: 5 });
+
+  it('caught: 1 point for everyone who voted for the imposter, none for the imposter', () => {
+    const r = round([2], [2, 2, 0, 2, 1]);
+    expect(caught(r)).toEqual([2]);
+    expect(roundPoints(r)).toEqual([1, 1, 0, 1, 0]);
+  });
+  it('a caught imposter who knows the word steals the round', () => {
+    expect(roundPoints(round([2], [2, 2, 0, 2, 1], true))).toEqual([0, 0, 2, 0, 0]);
+  });
+  it('not caught: 2 for the imposter, and a sharp eye still gets 1', () => {
+    expect(roundPoints(round([2], [2, 0, 0, 0, 1]))).toEqual([1, 0, 2, 0, 0]);
+  });
+  it('a tie accuses everyone in it; of two imposters only the one voted for is caught', () => {
+    const r = round([0, 1], [3, 0, 0, 1, 3]);
+    expect(accused(r)).toEqual([0, 3]);
+    expect(roundPoints(r)).toEqual([0, 2, 1, 1, 0]);
+  });
+  it('twist rounds and skipped votes give no points and no last chance', () => {
+    for (const imposters of [[0, 1, 2, 3, 4], [0, 1, 2, 3]]) {
+      expect(caught(round(imposters, [1, 0, 0, 0, 0]))).toEqual([]);
+      expect(roundPoints(round(imposters, [1, 0, 0, 0, 0]))).toEqual([0, 0, 0, 0, 0]);
+    }
+    expect(roundPoints(round([2], []))).toEqual([0, 0, 0, 0, 0]);
+    expect(caught(round([2], []))).toEqual([]);
   });
 });

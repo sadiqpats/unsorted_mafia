@@ -1012,6 +1012,8 @@ p { text-wrap: pretty; }
 }
 .paper::before { content: ''; position: absolute; left: 50%; top: -12px; width: 110px; height: 26px; transform: translateX(-50%) rotate(2deg); background: rgba(240, 220, 160, 0.75); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
 .paper::after { content: ''; position: absolute; top: 0; bottom: 0; left: 28px; width: 1px; background: rgba(200, 60, 60, 0.35); }
+/* The secret card: one fixed size for the word, the imposter and the cover. */
+.paper-secret { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 20rem; text-align: center; }
 .paper-eyebrow { font-family: var(--font-display); font-size: 0.75rem; letter-spacing: 0.3em; text-transform: uppercase; color: #8a6a2c; }
 .paper-word { margin-top: 0.4rem; font-family: 'Caveat', 'Comic Sans MS', cursive; font-weight: 700; font-size: clamp(2.6rem, 11vw, 3.6rem); line-height: 1.05; overflow-wrap: anywhere; color: #1f1a15; }
 

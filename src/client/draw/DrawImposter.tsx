@@ -1,17 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BrandMark, PrefsMenu, Toggle, useConfirm, useTitle } from '../components/ui';
 import { useFx } from '../lib/prefs';
 import { api, ApiError } from '../lib/api';
 import { DrawMark } from './art';
 import { autoPick, freshAuto, imposterCount, pickFits, pickLabel, PICKS, type Auto, type Pick } from './imposters';
+import { accused, caught, isTwist, roundPoints } from './score';
 import { BOLLYWOOD, OBJECTS, type Card } from './words';
 
 /**
  * Draw the Imposter — a pass-and-play icebreaker on ONE phone. Each round everyone gets the same
  * thing to draw on paper, except the imposter(s), who only see "You are the IMPOSTER" (and,
- * if the host allows it, a vague hint). Draw, show, guess, then reveal. Endless rounds until the
- * host stops; players can be added between rounds. No scores.
+ * if the host allows it, a vague hint). Draw, show, vote on the phone, then reveal. A caught imposter
+ * gets one last guess at the word. Endless rounds until the host stops; scores add up (score.ts) and
+ * players can be added between rounds.
  *
  * How many imposters: the host either picks before every round (1–5, all but one, everyone) or
  * lets the auto pattern decide (1, 2, maybe 3–4, then a twist round) — see imposters.ts.
@@ -19,10 +20,10 @@ import { BOLLYWOOD, OBJECTS, type Card } from './words';
 
 type Deck = 'bollywood' | 'objects' | 'mix';
 type Mode = 'auto' | 'choose';
-type Stage = 'pass' | 'peek' | 'draw' | 'reveal';
-type Round = { n: number; word: string; hint: string; deck: Exclude<Deck, 'mix'>; imposters: number[]; seen: number; size: number };
+type Stage = 'pass' | 'peek' | 'draw' | 'vote' | 'chance' | 'reveal' | 'next';
+type Round = { n: number; word: string; hint: string; deck: Exclude<Deck, 'mix'>; imposters: number[]; seen: number; size: number; votes: number[]; steal?: boolean };
 type Game = {
-  v: 2;
+  v: 3;
   players: string[];
   deck: Deck;
   hostPlays: boolean;
@@ -32,6 +33,8 @@ type Game = {
   hints: boolean;
   round: Round | null;
   used: string[];
+  /** Points so far, by player index. */
+  scores: number[];
   stage: Stage;
 };
 
@@ -39,7 +42,7 @@ const KEY = 'draw-imposter:game';
 const load = (): Game | null => {
   try {
     const g = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
-    if (g?.v !== 2) return null; // a game saved by the older version just starts fresh
+    if (g?.v !== 3) return null; // a game saved by the older version just starts fresh
     // Never reopen on someone's secret word: a reload must not show it to whoever is holding the phone.
     return g.stage === 'peek' ? { ...g, stage: 'pass' } : g;
   } catch {
@@ -79,7 +82,7 @@ function newRound(g: Game): Game {
   const imposters = shuffle([...g.players.keys()])
     .slice(0, count)
     .sort((a, b) => a - b);
-  return { ...g, auto, round: { n, word: card.w, hint: card.hint, deck, imposters, seen: 0, size: g.players.length }, used: [...g.used, card.w].slice(-80), stage: 'pass' };
+  return { ...g, auto, round: { n, word: card.w, hint: card.hint, deck, imposters, seen: 0, size: g.players.length, votes: [] }, used: [...g.used, card.w].slice(-80), stage: 'pass' };
 }
 
 export default function DrawImposter() {
@@ -92,6 +95,8 @@ export default function DrawImposter() {
       return false;
     }
   });
+  const lastNames = useRef<string[]>([]);
+  if (game) lastNames.current = game.players;
   useEffect(() => save(game), [game]);
 
   return (
@@ -101,7 +106,7 @@ export default function DrawImposter() {
         <PrefsMenu />
       </header>
       <main className="relative z-10 mx-auto max-w-xl px-4 pb-16">
-        {!authed ? <Gate onOk={() => setAuthed(true)} /> : !game ? <Setup onStart={(g) => setGame(newRound(g))} /> : <Play game={game} setGame={setGame} />}
+        {!authed ? <Gate onOk={() => setAuthed(true)} /> : !game ? <Setup last={lastNames.current} onStart={(g) => setGame(newRound(g))} /> : <Play game={game} setGame={setGame} />}
       </main>
     </div>
   );
@@ -220,9 +225,11 @@ function pickExplain(pick: Pick, players: number) {
   return `${n} imposter${n === 1 ? '' : 's'} this round.`;
 }
 
-function Setup({ onStart }: { onStart: (g: Game) => void }) {
-  const [count, setCount] = useState(6);
-  const [names, setNames] = useState<string[]>(() => Array.from({ length: 30 }, () => ''));
+function Setup({ last, onStart }: { last: string[]; onStart: (g: Game) => void }) {
+  const [count, setCount] = useState(last.length || 6);
+  const [names, setNames] = useState<string[]>(() => Array.from({ length: 30 }, (_, i) => last[i] ?? ''));
+  const [asked, setAsked] = useState(false);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const [deck, setDeck] = useState<Deck>('mix');
   const [hostPlays, setHostPlays] = useState(true);
   // A host who plays usually wants the surprise; a host who only runs the game usually picks.
@@ -234,9 +241,15 @@ function Setup({ onStart }: { onStart: (g: Game) => void }) {
     setHostPlays(v);
     if (!modeTouched) setMode(v ? 'auto' : 'choose');
   };
-  const start = () => {
+  const missing = names.slice(0, count).filter((n, i) => !n.trim() && !(hostPlays && i === 0)).length;
+  const start = (anyway = false) => {
+    if (missing && !anyway) {
+      setAsked(true);
+      inputs.current[names.findIndex((n, i) => !n.trim() && !(hostPlays && i === 0))]?.focus();
+      return;
+    }
     const players = Array.from({ length: count }, (_, i) => names[i].trim() || (hostPlays && i === 0 ? 'Host' : `Player ${i + 1}`));
-    onStart({ v: 2, players, deck, hostPlays, mode, pick: pickFits(pick, count) ? pick : 1, auto: freshAuto(), hints, round: null, used: [], stage: 'pass' });
+    onStart({ v: 3, scores: [], players, deck, hostPlays, mode, pick: pickFits(pick, count) ? pick : 1, auto: freshAuto(), hints, round: null, used: [], stage: 'pass' });
   };
   return (
     <div className="space-y-4 pt-2">
@@ -260,22 +273,24 @@ function Setup({ onStart }: { onStart: (g: Game) => void }) {
         <div className="mt-3">
           <Toggle label="I’m playing too" hint={hostPlays ? 'You’re one of the players, so you won’t know who the imposter is.' : 'You just run the game and pass the phone round.'} checked={hostPlays} onChange={changeHostPlays} />
         </div>
-        <details className="mt-2 rounded-xl border border-line/60 bg-black/20 p-3">
-          <summary className="cursor-pointer text-sm font-medium">Add names (optional)</summary>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {Array.from({ length: count }, (_, i) => (
-              <input
-                key={i}
-                className="field"
-                value={names[i]}
-                maxLength={16}
-                aria-label={`Name of player ${i + 1}`}
-                placeholder={hostPlays && i === 0 ? 'You (host)' : `Player ${i + 1}`}
-                onChange={(e) => setNames((n) => n.map((x, k) => (k === i ? e.target.value : x)))}
-              />
-            ))}
-          </div>
-        </details>
+        <p className="mb-2 mt-4 text-sm font-medium">Everyone’s names</p>
+        <div className="grid grid-cols-2 gap-2">
+          {Array.from({ length: count }, (_, i) => (
+            <input
+              key={i}
+              ref={(el) => void (inputs.current[i] = el)}
+              className="field"
+              value={names[i]}
+              maxLength={16}
+              autoComplete="off"
+              enterKeyHint={i < count - 1 ? 'next' : 'done'}
+              aria-label={`Name of player ${i + 1}`}
+              placeholder={hostPlays && i === 0 ? 'You (host)' : `Player ${i + 1}`}
+              onChange={(e) => setNames((n) => n.map((x, k) => (k === i ? e.target.value : x)))}
+              onKeyDown={(e) => e.key === 'Enter' && (i < count - 1 ? inputs.current[i + 1]?.focus() : e.currentTarget.blur())}
+            />
+          ))}
+        </div>
       </Step>
 
       <Step n={2} title="What do you draw?">
@@ -320,9 +335,17 @@ function Setup({ onStart }: { onStart: (g: Game) => void }) {
         </div>
       </Step>
 
-      <button className="btn btn-gold w-full text-lg" onClick={start}>
+      <button className="btn btn-gold w-full text-lg" onClick={() => start()}>
         Start round 1
       </button>
+      {asked && missing > 0 && (
+        <p className="text-center text-sm text-mute" role="alert">
+          {missing === 1 ? '1 player has' : `${missing} players have`} no name yet.{' '}
+          <button className="text-gold underline underline-offset-4" onClick={() => start(true)}>
+            Start without names
+          </button>
+        </p>
+      )}
       <HowTo />
     </div>
   );
@@ -335,8 +358,9 @@ function HowTo() {
       <ol className="list-decimal space-y-1 pl-5">
         <li>Pass the phone round. Each player taps to see their secret word, then hides it.</li>
         <li>Everyone draws their word on paper. The imposter doesn’t know it, so they fake it!</li>
-        <li>Show the drawings, talk, and guess who the imposter is.</li>
-        <li>Reveal. Sometimes there are more imposters than you think…</li>
+        <li>Show the drawings, talk, then pass the phone round once more: everyone votes in secret.</li>
+        <li>Caught? The imposter gets one last chance to say the word and steal the win.</li>
+        <li>Vote for an imposter: 1 point. Fool the table: 2 points. Sometimes there are more imposters than you think…</li>
       </ol>
     </div>
   );
@@ -387,6 +411,107 @@ function DrawClock() {
   );
 }
 
+/**
+ * One player's secret paper. ANTI-CHEAT: the word and the imposter get the same paper — same size, same
+ * colour, same four lines — so nobody across the table can tell them apart. It covers itself after 8 seconds
+ * (and when the phone comes back from another app), so a forgotten phone gives nothing away.
+ */
+function SecretPaper({ word, hint }: { /** null = the imposter */ word: string | null; hint: string | null }) {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (hidden) return;
+    // Tests may change this via window.__CARD_HIDE_MS (as in Dumb Charades).
+    const t = setTimeout(() => setHidden(true), (window as unknown as { __CARD_HIDE_MS?: number }).__CARD_HIDE_MS ?? 8_000);
+    return () => clearTimeout(t);
+  }, [hidden]);
+  useEffect(() => {
+    const hide = () => document.visibilityState === 'hidden' && setHidden(true);
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, []);
+  if (hidden)
+    return (
+      <button className="paper paper-secret w-full px-6" data-testid="draw-cover" onClick={() => setHidden(false)}>
+        <span className="text-4xl" aria-hidden="true">
+          🙈
+        </span>
+        <span className="paper-word !text-4xl">Hidden</span>
+        <span className="mt-3 text-sm text-[#6b5d4c]">Only you may tap to see it again</span>
+      </button>
+    );
+  return (
+    <div className="paper paper-secret anim-pop w-full px-6">
+      <p className="paper-eyebrow">Shh…</p>
+      {word === null ? (
+        <p className="paper-word">You are the IMPOSTER</p>
+      ) : (
+        <p className="paper-word" data-testid="draw-word">
+          {word}
+        </p>
+      )}
+      <p className="mt-4 text-sm text-[#6b5d4c]">{word === null ? 'Fake it! Draw something believable.' : 'Draw this. Don’t say it out loud.'}</p>
+      {word === null && hint ? (
+        <p className="mt-2 text-sm text-[#2b241d]" data-testid="draw-hint">
+          Hint: <b>{hint}</b>
+        </p>
+      ) : (
+        <p className="mt-2 text-sm text-[#2b241d]">Keep a straight face.</p>
+      )}
+    </div>
+  );
+}
+
+/** One player's secret vote. Every ballot looks the same, and it is locked before the phone moves on. */
+function Ballot({ players, voter, last, onVote }: { players: string[]; voter: number; last: boolean; onVote: (target: number) => void }) {
+  const [pick, setPick] = useState<number | null>(null);
+  return (
+    <div className="card panel-open space-y-4 p-5 text-center" data-testid="draw-vote">
+      <p className="eyebrow">Secret vote · {voter + 1} of {players.length}</p>
+      <p className="brand-title break-words text-4xl font-black">{players[voter]}</p>
+      <p className="text-mute">Who is the imposter?</p>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Who is the imposter?">
+        {players.map((p, i) =>
+          i === voter ? null : (
+            <button key={i} type="button" role="radio" aria-checked={pick === i} onClick={() => setPick(i)} className={`seg min-h-12 break-words font-semibold ${pick === i ? 'is-on' : ''}`}>
+              {p}
+            </button>
+          ),
+        )}
+      </div>
+      <button className="btn btn-gold w-full text-lg" disabled={pick === null} onClick={() => onVote(pick!)}>
+        {last ? 'Lock my vote' : 'Lock my vote & pass'}
+      </button>
+    </div>
+  );
+}
+
+function Scores({ game }: { game: Game }) {
+  const r = game.round!;
+  const now = roundPoints(r);
+  const rows = game.players.map((name, i) => ({ name, i, total: game.scores[i] ?? 0, plus: now[i] ?? 0 })).sort((a, b) => b.total - a.total || a.i - b.i);
+  if (!r.votes.length && !rows.some((x) => x.total)) return null;
+  return (
+    <section className="card p-4" data-testid="draw-scores">
+      <h2 className="eyebrow mb-2">Scores</h2>
+      {isTwist(r) && r.votes.length > 0 && <p className="mb-2 text-sm text-mute">A twist round: no points this time.</p>}
+      <ol className="space-y-1.5">
+        {rows.map((x) => (
+          <li key={x.i} className="flex items-center justify-between gap-3 rounded-lg bg-black/25 px-3 py-2">
+            <span className="min-w-0 break-words font-semibold">
+              {x.total > 0 && x.total === rows[0].total && '👑 '}
+              {x.name}
+            </span>
+            <span className="shrink-0">
+              {x.plus > 0 && <span className="mr-3 text-sm font-bold text-ok">+{x.plus}</span>}
+              <b className="text-lg text-gold">{x.total}</b>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void }) {
   const confirm = useConfirm();
   const [newName, setNewName] = useState('');
@@ -399,6 +524,18 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
   const lonely = !everyone && r.imposters.length === r.size - 1 && r.size > 2 ? game.players.slice(0, r.size).find((_, i) => !r.imposters.includes(i)) : null;
   const set = (patch: Partial<Game>) => setGame({ ...game, ...patch });
   const nextPlayer = () => (r.seen + 1 >= r.size ? set({ stage: 'draw' }) : set({ stage: 'pass', round: { ...r, seen: r.seen + 1 } }));
+  /** The one way into the reveal: the round's points are added here, once. */
+  const reveal = (round: Round) => {
+    const plus = roundPoints(round);
+    setGame({ ...game, round, stage: 'reveal', scores: game.players.map((_, i) => (game.scores[i] ?? 0) + (plus[i] ?? 0)) });
+  };
+  const castVote = (target: number) => {
+    const round = { ...r, votes: [...r.votes, target] };
+    if (round.votes.length < r.size) set({ round });
+    else if (caught(round).length) set({ round, stage: 'chance' });
+    else reveal(round);
+  };
+  const namesOf = (list: number[]) => list.map((i) => game.players[i]).join(' & ');
   const stop = async () => {
     if (await confirm({ title: 'Stop the game?', body: 'This ends the game for everyone.', confirm: 'Stop' })) setGame(null);
   };
@@ -441,27 +578,7 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
 
       {game.stage === 'peek' && (
         <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-5 text-center" data-testid="draw-peek">
-          {isImp ? (
-            // ANTI-CHEAT: the same paper as the word, so nobody across the table can tell from the colour.
-            <div className="paper anim-pop w-full px-6 pb-8 pt-6">
-              <p className="paper-eyebrow">Shh…</p>
-              <p className="paper-word">You are the IMPOSTER</p>
-              <p className="mt-4 text-sm text-[#6b5d4c]">You don’t know the word. Watch the others and fake your drawing!</p>
-              {game.hints && (
-                <p className="relative mt-3 text-sm text-[#2b241d]" data-testid="draw-hint">
-                  Hint: <b>{r.hint}</b>
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="paper anim-pop w-full px-6 pb-8 pt-6">
-              <p className="paper-eyebrow">Draw this</p>
-              <p className="paper-word" data-testid="draw-word">
-                {r.word}
-              </p>
-              <p className="mt-4 text-sm text-[#6b5d4c]">Don’t say it out loud. Draw it on your paper.</p>
-            </div>
-          )}
+          <SecretPaper word={isImp ? null : r.word} hint={game.hints ? r.hint : null} />
           <button className="btn btn-primary w-full max-w-xs text-lg" onClick={nextPlayer}>
             Got it, hide &amp; pass
           </button>
@@ -472,11 +589,33 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
         <div className="card panel-open flex min-h-[55dvh] flex-col items-center justify-center gap-5 p-6 text-center" data-testid="draw-drawing">
           <DrawMark size={110} />
           <p className="brand-title text-4xl font-black">Everyone, draw!</p>
-          <p className="text-mute">Then show your drawings, talk it out, and vote on who the imposter is.</p>
+          <p className="text-mute">Then show your drawings and talk it out. When you’re ready, everyone votes in secret on this phone.</p>
           <DrawClock />
-          <button className="btn btn-gold w-full max-w-xs text-lg" onClick={() => set({ stage: 'reveal' })}>
-            Reveal the imposter
+          <button className="btn btn-gold w-full max-w-xs text-lg" onClick={() => set({ stage: 'vote' })}>
+            🗳️ Start the vote
           </button>
+          <button className="text-sm text-mute underline underline-offset-4" onClick={() => reveal(r)}>
+            Skip the vote and reveal
+          </button>
+        </div>
+      )}
+
+      {game.stage === 'vote' && <Ballot key={r.votes.length} players={game.players.slice(0, r.size)} voter={r.votes.length} last={r.votes.length === r.size - 1} onVote={castVote} />}
+
+      {game.stage === 'chance' && (
+        <div className="imposter-card panel-open space-y-4 p-6 text-center" data-testid="draw-chance">
+          <p className="text-sm uppercase tracking-[0.25em] text-ember">Caught!</p>
+          <p className="brand-title break-words text-4xl font-black">{namesOf(caught(r))}</p>
+          <p className="text-lg">One last chance: say the word out loud. Get it right and you steal the win!</p>
+          <p className="text-sm text-mute">Everyone else: don’t give it away. Was it right?</p>
+          <div className="grid grid-cols-2 gap-3">
+            <button className="btn btn-gold min-h-14" onClick={() => reveal({ ...r, steal: true })}>
+              ✅ Right, stolen!
+            </button>
+            <button className="btn btn-ghost min-h-14" onClick={() => reveal(r)}>
+              ❌ Wrong
+            </button>
+          </div>
         </div>
       )}
 
@@ -506,11 +645,30 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
             ) : (
               <>
                 <p className="text-sm uppercase tracking-[0.25em] text-ember">{r.imposters.length === 1 ? 'The imposter was' : `The ${r.imposters.length} imposters were`}</p>
-                <p className="brand-title mt-2 text-3xl font-black">{r.imposters.map((i) => game.players[i]).join(' & ')}</p>
+                <p className="brand-title mt-2 text-3xl font-black">{namesOf(r.imposters)}</p>
               </>
+            )}
+            {r.votes.length > 0 && (
+              <p className="mt-3 text-sm text-mute" data-testid="draw-verdict">
+                The table voted for <b className="text-bone">{namesOf(accused(r))}</b>.{' '}
+                {!isTwist(r) && (r.steal ? 'Caught, but they knew the word and stole the win!' : caught(r).length ? 'Caught!' : 'The imposter got away!')}
+              </p>
             )}
           </div>
 
+          {/* After the name has landed: the points would give it away. */}
+          <div className="stamp-drop space-y-4" style={{ animationDelay: '2.6s' }}>
+            <Scores game={game} />
+            <button className="btn btn-gold w-full text-lg" onClick={() => set({ stage: 'next' })}>
+              Next round →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {game.stage === 'next' && (
+        <div className="panel-open space-y-4" data-testid="draw-next">
+          <p className="brand-title text-center text-3xl font-black">Round {r.n + 1}</p>
           <div className="card space-y-3 p-4">
             {game.mode === 'choose' ? (
               <>
@@ -525,10 +683,6 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
             </button>
           </div>
 
-          <button className="btn btn-gold w-full text-lg" onClick={() => setGame(newRound(pickFits(game.pick, total) ? game : { ...game, pick: 1 }))}>
-            Next round →
-          </button>
-
           <form
             className="card flex gap-2 p-3"
             onSubmit={(e) => {
@@ -540,26 +694,17 @@ function Play({ game, setGame }: { game: Game; setGame: (g: Game | null) => void
             <button className="btn btn-ghost shrink-0" aria-label="+ Add a player">+ Add</button>
           </form>
           <p className="text-center text-xs text-mute">{game.players.join(' · ')}</p>
-          <div className="text-center">
-            <button className="btn btn-ghost !min-h-10 text-sm text-ember" onClick={stop}>
-              Stop game
-            </button>
-          </div>
-        </div>
-      )}
-
-      {game.stage !== 'reveal' && (
-        <div className="text-center">
-          <button className="text-xs text-mute underline" onClick={stop}>
-            Stop game
+          <button className="btn btn-gold w-full text-lg" onClick={() => setGame(newRound(pickFits(game.pick, total) ? game : { ...game, pick: 1 }))}>
+            Start round {r.n + 1}
           </button>
         </div>
       )}
-      <p className="text-center text-xs text-mute">
-        <Link to="/" className="underline">
-          Back to all games
-        </Link>
-      </p>
+
+      <div className="text-center">
+        <button className="text-xs text-mute underline" onClick={stop}>
+          Stop game
+        </button>
+      </div>
     </div>
   );
 }
