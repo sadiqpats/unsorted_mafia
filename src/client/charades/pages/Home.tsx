@@ -73,7 +73,7 @@ export default function CharadesHome() {
         <div className="card p-5">
           <h2 className="charades-title text-2xl">Scoring</h2>
           <ul className="mt-3 space-y-2 text-sm text-white/85">
-            <li>✅ Team guesses it before time runs out: <b className="text-[#ffd76a]">+1 point</b>.</li>
+            <li>✅ Team guesses it before time runs out: <b className="text-[#ffd76a]">+1 point</b>. In the first 30 seconds: <b className="text-[#ffd76a]">+2</b>.</li>
             <li>❌ Pass or time’s up: no point.</li>
             <li>🔁 Each round, both teams act once. Most points after the last round wins.</li>
             <li>🤝 A tie? Play one more round.</li>
