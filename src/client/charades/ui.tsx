@@ -147,7 +147,7 @@ export function Scoreboard({ view, big = false }: { view: CView; big?: boolean }
 
 export function TimerRing({ left, total, paused, big = false }: { left: number; total: number; paused: boolean; big?: boolean }) {
   // Scales with the screen's height, so a 768-pixel TV or a small phone still fits what's below it.
-  const size = Math.round(Math.min(big ? 250 : 150, window.innerHeight * (big ? 0.26 : 0.18)));
+  const size = Math.round(Math.min(big ? 480 : 150, window.innerHeight * (big ? 0.42 : 0.18)));
   const r = size / 2 - (big ? 14 : 9);
   const c = 2 * Math.PI * r;
   const frac = Math.max(0, Math.min(1, left / total));
@@ -168,7 +168,7 @@ export function TimerRing({ left, total, paused, big = false }: { left: number; 
         />
       </svg>
       <div className="timer-text">
-        <span className={big ? 'text-6xl [@media(min-height:900px)]:text-7xl' : 'text-3xl [@media(min-height:800px)]:text-4xl'}>{fmtClock(left)}</span>
+        <span className={big ? '' : 'text-3xl [@media(min-height:800px)]:text-4xl'} style={big ? { fontSize: size * 0.32, lineHeight: 1 } : undefined}>{fmtClock(left)}</span>
         {paused && <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#ffd98a]">Paused</span>}
       </div>
     </div>

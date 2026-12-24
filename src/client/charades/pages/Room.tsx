@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useParams } from 'react-router-dom';
 import { MOVIE_COUNTS } from '../../../shared/charades/counts';
 import { wordCount } from '../../../shared/charades/movie';
-import { ROUND_OPTIONS, SWAP_OPTIONS, TIMER_OPTIONS, type CardView, type CCommand, type CSettings, type CView, type TeamIdx } from '../../../shared/charades/types';
+import { ROUND_OPTIONS, SWAP_OPTIONS, TIMER_OPTIONS, turnPoints, type CardView, type CCommand, type CSettings, type CView, type Result, type TeamIdx } from '../../../shared/charades/types';
 import { OfflineBanner, QR, useConfirm, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { clearCSession, fmtClock, loadCSession, RESULT_LINE, useCharades, useTurnClock, type CAck } from '../lib';
@@ -69,7 +69,7 @@ function RoundLine({ view }: { view: CView }) {
   if (!t || view.status !== 'playing') return null;
   return (
     <p className="text-center text-sm font-semibold uppercase tracking-[0.25em] text-[#ffd98a]" data-testid="round-line">
-      Round {t.round} of {view.settings.rounds} · {view.teams[t.team].name} acting
+      Round {t.round} of {view.settings.rounds} · {t.actor ?? view.teams[t.team].name} acting
     </p>
   );
 }
@@ -85,7 +85,39 @@ function ResultBanner({ view }: { view: CView }) {
         {view.teams[t.team].name}: {line.sub}
         {t.result === 'correct' && t.tookMs !== null && ` in ${Math.max(1, Math.round(t.tookMs / 1000))}s`}
       </p>
+      <Points result={t.result} tookMs={t.tookMs} />
     </div>
+  );
+}
+
+/** "+1 point", or the bonus for a fast guess. */
+export function Points({ result, tookMs, className = 'text-base' }: { result: Result | null; tookMs: number | null; className?: string }) {
+  const n = turnPoints(result, tookMs);
+  if (!n) return null;
+  return <p className={`mt-1 font-bold text-[#ffd76a] ${className}`} data-testid="points">{n === 2 ? '⚡ Fast guess! +2 points' : '+1 point'}</p>;
+}
+
+/** Who acts for a team: names with commas between them. The game then takes them in turn. */
+function ActorsField({ view, team, onSave }: { view: CView; team: TeamIdx; onSave: (names: string[]) => Promise<CAck> }) {
+  const saved = view.teams[team].actors.join(', ');
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const save = () => {
+    const names = text.split(/[,\n]/).map((n) => n.trim().slice(0, 20)).filter(Boolean).slice(0, 30);
+    if (names.join(', ') !== saved) void onSave(names);
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <label className="block text-left text-xs text-white/75">
+        Who acts for {view.teams[team].name}? (optional, commas between names)
+        <input className="field mt-1 !min-h-10 !py-1.5 text-sm" value={text} maxLength={400} placeholder="Riya, Kabir, Zoya" onChange={(e) => setText(e.target.value)} onBlur={save} />
+      </label>
+    </form>
   );
 }
 
@@ -244,6 +276,16 @@ function HostLobby({ view, send }: { view: CView; send: Send }) {
           onChange={(v) => set({ picker: v as CSettings['picker'] })}
           disabled={busy}
         />
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-[#ffb300]/20 bg-black/20 p-3 text-sm">
+          <span>
+            I’m playing too
+            <span className="block text-xs text-white/60">Hides the movie on your screen. The acting captain taps ✅ when their team gets it.</span>
+          </span>
+          <input type="checkbox" className="h-5 w-5 accent-[#ff3d8b]" aria-label="I’m playing too" checked={!s.hostSeesMovie} onChange={(e) => set({ hostSeesMovie: !e.target.checked })} />
+        </label>
+        <details className="rounded-xl border border-[#ffb300]/20 bg-black/20 p-3">
+          <summary className="cursor-pointer text-sm font-medium">More options</summary>
+          <div className="mt-3 space-y-4">
         <Choice
           label="Card difficulty"
           value={s.difficulty}
@@ -255,14 +297,7 @@ function HostLobby({ view, send }: { view: CView; send: Send }) {
           onChange={(v) => set({ difficulty: v as CSettings['difficulty'] })}
           disabled={busy}
         />
-        <label className="flex items-center justify-between gap-3 rounded-xl border border-[#ffb300]/20 bg-black/20 p-3 text-sm">
-          <span>
-            I’m playing too
-            <span className="block text-xs text-white/60">Hides the movie on your screen. The acting captain taps ✅ when their team gets it.</span>
-          </span>
-          <input type="checkbox" className="h-5 w-5 accent-[#ff3d8b]" aria-label="I’m playing too" checked={!s.hostSeesMovie} onChange={(e) => set({ hostSeesMovie: !e.target.checked })} />
-        </label>
-        <Choice label="New cards per turn (flip back to any of them; the clock keeps running)" value={s.swaps} options={withCurrent(SWAP_OPTIONS, s.swaps).map((n) => [n, n === 0 ? 'Just one card' : `Up to ${n} more`])} onChange={(v) => set({ swaps: Number(v) })} disabled={busy} />
+        <Choice label="Card changes per turn (the clock keeps running)" value={s.swaps} options={withCurrent(SWAP_OPTIONS, s.swaps).map((n) => [n, n === 0 ? 'Just one card' : `Up to ${n} more`])} onChange={(v) => set({ swaps: Number(v) })} disabled={busy} />
         <Choice
           label="Who goes first?"
           value={s.firstTeam}
@@ -281,6 +316,8 @@ function HostLobby({ view, send }: { view: CView; send: Send }) {
           </span>
           <input type="checkbox" className="h-5 w-5 accent-[#ff3d8b]" checked={s.showWordCount} onChange={(e) => set({ showWordCount: e.target.checked })} />
         </label>
+          </div>
+        </details>
         <button className="btn btn-bolly w-full text-lg" disabled={busy || !ready} onClick={() => act({ type: 'start' })}>
           {ready ? '🎬 Start the show' : 'Waiting for both captains…'}
         </button>
@@ -388,6 +425,7 @@ function TeamInvite({ view, team, url, send }: { view: CView; team: TeamIdx; url
           )}
         </div>
       )}
+      <ActorsField view={view} team={team} onSave={(names) => act({ type: 'set_actors', team, names })} />
     </div>
   );
 }
@@ -506,10 +544,10 @@ function HostTurn({ view, send, left }: { view: CView; send: Send; left: number 
       <ResultBanner view={view} />
       {t.card && <MovieCard card={t.card} />}
       <button className="btn btn-bolly w-full text-lg" disabled={busy} onClick={() => act({ type: 'next_turn', seq })}>
-        {last ? '🏆 Reveal the winner' : `Next: ${rival.name} ▶`}
+        {last ? '🏆 Reveal the winner' : `Next: ${rival.name}${rival.nextActor ? ` · ${rival.nextActor}` : ''} ▶`}
       </button>
       <button className="btn btn-ghost w-full text-sm" disabled={busy} onClick={() => act({ type: 'fix_result', seq })}>
-        Oops — mark as {t.result === 'correct' ? 'missed' : 'guessed (+1)'}
+        Oops — mark as {t.result === 'correct' ? 'missed' : `guessed (+${turnPoints('correct', t.tookMs)})`}
       </button>
     </div>
   );
@@ -594,6 +632,16 @@ function HostTools({ view, send }: { view: CView; send: Send }) {
         ))}
       </ul>
       {view.status === 'playing' && (
+        <details>
+          <summary className="cursor-pointer text-xs text-white/70">Who acts? Add or change names</summary>
+          <div className="mt-2 space-y-2">
+            {([0, 1] as const).map((i) => (
+              <ActorsField key={i} view={view} team={i} onSave={(names) => act({ type: 'set_actors', team: i, names })} />
+            ))}
+          </div>
+        </details>
+      )}
+      {view.status === 'playing' && (
         <div className="grid grid-cols-2 gap-2">
           <button className="btn btn-ghost !min-h-10 text-xs" disabled={busy} onClick={() => act({ type: 'update_settings', patch: { rounds: s.rounds + 1 } })}>
             + Add a round
@@ -627,6 +675,7 @@ function CaptainPanel({ view, send, serverNow }: { view: CView; send: Send; serv
   const mine = t?.team === me.team;
   useCharadesFx(view, left, !!mine);
   const myTeam = view.teams[me.team];
+  const { act } = useAct(send);
   return (
     <div className="mx-auto max-w-md space-y-5">
       <p className="text-center">
@@ -650,6 +699,11 @@ function CaptainPanel({ view, send, serverNow }: { view: CView; send: Send; serv
         </>
       )}
       {view.status === 'playing' && t && (mine ? <MyTurn view={view} send={send} left={left} /> : <TheirTurn view={view} send={send} left={left} />)}
+      {view.status !== 'over' && t?.stage !== 'acting' && (
+        <div className="card p-4">
+          <ActorsField view={view} team={me.team} onSave={(names) => act({ type: 'set_actors', names })} />
+        </div>
+      )}
     </div>
   );
 }
@@ -660,17 +714,40 @@ function MyTurn({ view, send, left }: { view: CView; send: Send; left: number | 
   const t = view.turn!;
   const rival = view.teams[1 - t.team];
   const seq = view.seq;
+  const whoActs = t.actor && (
+    <div className="text-center" data-testid="who-acts">
+      <p className="charades-title text-3xl">🎭 {t.actor} acts!</p>
+      {view.teams[t.team].actors.length > 1 && (
+        <button className="mt-1 text-xs text-white/70 underline underline-offset-4" disabled={busy} onClick={() => act({ type: 'skip_actor', seq })}>
+          Someone else this time
+        </button>
+      )}
+    </div>
+  );
   if (t.stage === 'picking' || t.stage === 'approval') {
-    if (view.settings.picker === 'deck') return <CardBack label="Tap to reveal — the clock starts!" disabled={busy} onClick={() => act({ type: 'reveal', seq })} />;
+    if (view.settings.picker === 'deck')
+      return (
+        <div className="space-y-4">
+          {whoActs}
+          <CardBack label="Tap to reveal — the clock starts!" disabled={busy} onClick={() => act({ type: 'reveal', seq })} />
+        </div>
+      );
     return (
       <Panel>
+        {whoActs}
         <BigEmoji>⚔️</BigEmoji>
         <p className="text-lg">{t.checking ? `Checking ${rival.name}’s pick…` : t.stage === 'approval' ? 'The host is checking their pick…' : `${rival.name} is choosing your movie…`}</p>
         <p className="text-sm text-white/70">Get your actor ready. You’ll flip the card when it arrives.</p>
       </Panel>
     );
   }
-  if (t.stage === 'ready') return <CardBack label={`${rival.name} picked your movie. Tap to reveal — the clock starts!`} disabled={busy} onClick={() => act({ type: 'reveal', seq })} />;
+  if (t.stage === 'ready')
+    return (
+      <div className="space-y-4">
+        {whoActs}
+        <CardBack label={`${rival.name} picked your movie. Tap to reveal — the clock starts!`} disabled={busy} onClick={() => act({ type: 'reveal', seq })} />
+      </div>
+    );
   if (t.stage === 'acting') {
     const cards = t.cards ?? (t.card ? [t.card] : []);
     const canSwap = cards[0]?.source === 'deck' && t.swapsLeft > 0;
@@ -685,7 +762,7 @@ function MyTurn({ view, send, left }: { view: CView; send: Send; left: number | 
             className="btn btn-ok min-h-14 w-full text-lg"
             disabled={busy}
             onClick={async () =>
-              (await confirm({ title: 'Did your team get it?', body: 'They said the exact title on your card?', confirm: 'Yes — +1 point' })) && act({ type: 'got_it', seq })
+              (await confirm({ title: 'Did your team get it?', body: 'They said the exact title on your card?', confirm: 'Yes, they got it' })) && act({ type: 'got_it', seq })
             }
           >
             ✅ They got it!
@@ -710,7 +787,7 @@ function MyTurn({ view, send, left }: { view: CView; send: Send; left: number | 
     <div className="space-y-4">
       <ResultBanner view={view} />
       {t.card && <MovieCard card={t.card} />}
-      <p className="text-center text-sm text-white/70">Next up: {rival.name}. The host moves the game on.</p>
+      <p className="text-center text-sm text-white/70">Next up: {rival.name}{rival.nextActor ? ` · ${rival.nextActor}` : ''}. The host moves the game on.</p>
     </div>
   );
 }
@@ -808,7 +885,7 @@ function TheirTurn({ view, send, left }: { view: CView; send: Send; left: number
       <div className="space-y-4">
         <Panel>
           <BigEmoji>🍿</BigEmoji>
-          <p className="text-lg">{t.stage === 'approval' ? 'The host is checking your movie…' : `${acting.name} is up next.`}</p>
+          <p className="text-lg">{t.stage === 'approval' ? 'The host is checking your movie…' : `${acting.name}${t.actor ? ` (${t.actor})` : ''} is up next.`}</p>
           <p className="text-sm text-white/70">{t.stage === 'ready' ? 'Your pick is in. Waiting for them to flip it.' : 'Sit back and enjoy the show.'}</p>
         </Panel>
         {t.card && <MovieCard card={t.card} />}

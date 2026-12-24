@@ -1,6 +1,6 @@
 import type { Movie } from './movie';
 import { wordCount } from './movie';
-import { DEFAULT_CSETTINGS, type Card, type CRoom, type CSettings, type Result, type TeamIdx, type Turn } from './types';
+import { DEFAULT_CSETTINGS, turnPoints, type Card, type CRoom, type CSettings, type Result, type TeamIdx, type Turn } from './types';
 
 /**
  * Bollywood Dumb Charades — the rules as a pure state machine. The server owns
@@ -90,7 +90,34 @@ function newTurn(room: CRoom, n: number, team: TeamIdx): Turn {
     result: null,
     tookMs: null,
     swapped: [],
+    actor: nextActor(room, team),
   };
+}
+
+/** Whoever on the team's list has acted least this game, in list order (so late additions get their turn too). */
+export function nextActor(room: CRoom, team: TeamIdx): string | null {
+  const acted = (name: string) => room.history.filter((h) => h.team === team && h.actor === name).length;
+  return [...(room.teams[team].actors ?? [])].sort((a, b) => acted(a) - acted(b))[0] ?? null;
+}
+
+const beforeFlip = (t: Turn) => t.stage === 'picking' || t.stage === 'approval' || t.stage === 'ready';
+
+export function setActors(room: CRoom, team: TeamIdx, names: string[], now: number) {
+  const list = names.filter((n, i) => names.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i);
+  room.teams[team].actors = list;
+  const t = room.turn;
+  if (t && t.team === team && beforeFlip(t) && !(t.actor && list.includes(t.actor))) t.actor = nextActor(room, team);
+  touch(room, now);
+}
+
+/** Someone else acts this time; the skipped player has acted less, so they come up again next round. */
+export function skipActor(room: CRoom, team: TeamIdx, now: number) {
+  const t = requireTurn(room, 'picking', 'approval', 'ready');
+  if (team !== t.team) fail('not_your_turn', 'It’s the other team’s turn.');
+  const list = room.teams[team].actors ?? [];
+  if (list.length < 2) fail('no_actors', 'There is nobody else on the list.');
+  t.actor = list[(list.indexOf(t.actor ?? '') + 1) % list.length];
+  touch(room, now);
 }
 
 /** The team that acts on turn n (teams alternate; `first` acts on odd turns). */
@@ -298,8 +325,8 @@ function finish(room: CRoom, result: Result, now: number) {
   t.result = result;
   t.tookMs = t.pausedLeft !== null ? room.settings.turnSeconds * 1000 - t.pausedLeft : t.startedAt !== null ? Math.min(now, t.endsAt ?? now) - t.startedAt : null;
   t.pausedLeft = null;
-  if (result === 'correct') room.teams[t.team].score += 1;
-  room.history.push({ n: t.n, round: t.round, team: t.team, title: t.card?.title ?? '—', year: t.card?.year ?? 0, result, tookMs: t.tookMs, source: t.card?.source ?? 'deck' });
+  room.teams[t.team].score += turnPoints(result, t.tookMs);
+  room.history.push({ n: t.n, round: t.round, team: t.team, title: t.card?.title ?? '—', year: t.card?.year ?? 0, result, tookMs: t.tookMs, source: t.card?.source ?? 'deck', actor: t.actor ?? null });
   touch(room, now);
 }
 
@@ -349,13 +376,9 @@ export function tick(room: CRoom, now: number): boolean {
 export function fixResult(room: CRoom, now: number) {
   const t = requireTurn(room, 'done');
   const last = room.history[room.history.length - 1];
-  if (t.result === 'correct') {
-    room.teams[t.team].score -= 1;
-    t.result = 'pass';
-  } else {
-    room.teams[t.team].score += 1;
-    t.result = 'correct';
-  }
+  const before = turnPoints(t.result, t.tookMs);
+  t.result = t.result === 'correct' ? 'pass' : 'correct';
+  room.teams[t.team].score += turnPoints(t.result, t.tookMs) - before;
   if (last && last.n === t.n) last.result = t.result;
   touch(room, now);
 }

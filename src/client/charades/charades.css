@@ -88,6 +88,7 @@
 
 /* ---------- timer ring */
 .timer-ring { position: relative; display: grid; place-items: center; margin: 0 auto; }
+.tv-fit .timer-ring { margin: 0; }
 .timer-ring svg { position: absolute; inset: 0; }
 .timer-track { fill: none; stroke: rgba(255, 255, 255, 0.12); }
 .timer-bar { fill: none; stroke: url(#none); stroke: #ffb300; stroke-linecap: round; transition: stroke-dashoffset 0.25s linear, stroke 0.3s ease; filter: drop-shadow(0 0 8px rgba(255, 179, 0, 0.6)); }

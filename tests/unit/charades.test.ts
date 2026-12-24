@@ -78,7 +78,7 @@ describe('a game', () => {
     expect(g.turn!.result).toBe('timeout');
     E.nextTurn(g, clock);
     E.reveal(g, 1, ctx(3));
-    E.judge(g, 'correct', clock);
+    E.judge(g, 'correct', clock + 30_000);
     E.nextTurn(g, clock);
     expect(g.status).toBe('over');
     expect(E.winnerOf(g)).toBe('tie');
@@ -141,21 +141,21 @@ describe('a game', () => {
     }
   });
 
-  it('10 new cards by default; the captain can flip back to any earlier card, and that one is acted', () => {
+  it('3 new cards by default; the captain can flip back to any earlier card, and that one is acted', () => {
     const g = started();
-    expect(g.settings.swaps).toBe(10);
+    expect(g.settings.swaps).toBe(3);
     E.reveal(g, 0, ctx());
-    for (let i = 1; i <= 10; i++) E.swap(g, 0, ctx(i));
+    for (let i = 1; i <= 3; i++) E.swap(g, 0, ctx(i));
     expect(() => E.swap(g, 0, ctx(99))).toThrow(/No new cards/);
-    expect(g.turn!.cards).toHaveLength(11);
-    expect(new Set(g.turn!.cards.map((c) => c.id)).size).toBe(11);
+    expect(g.turn!.cards).toHaveLength(4);
+    expect(new Set(g.turn!.cards.map((c) => c.id)).size).toBe(4);
     E.showCard(g, 0, 2, clock);
     expect(g.turn!.card!.title).toBe(g.turn!.cards[2].title);
     expect(() => E.showCard(g, 1, 3, clock)).toThrow(/other team/);
-    expect(view(g, { kind: 'captain', team: 0 }).turn!.cards).toHaveLength(11);
+    expect(view(g, { kind: 'captain', team: 0 }).turn!.cards).toHaveLength(4);
     expect(view(g, { kind: 'captain', team: 1 }).turn!.cards).toBeNull();
     expect(view(g, { kind: 'tv' }).turn!.cards).toBeNull();
-    E.captainGotIt(g, 0, clock);
+    E.captainGotIt(g, 0, clock + 30_000);
     expect(g.history[0]).toMatchObject({ title: g.turn!.cards[2].title, result: 'correct' });
     expect(g.teams[0].score).toBe(1);
   });
@@ -172,12 +172,66 @@ describe('a game', () => {
   it('the host can fix a wrong call after the turn', () => {
     const g = started();
     E.reveal(g, 0, ctx());
-    E.judge(g, 'pass', clock);
+    E.judge(g, 'pass', clock + 40_000);
     E.fixResult(g, clock);
     expect(g.teams[0].score).toBe(1);
     expect(g.history[0].result).toBe('correct');
     E.fixResult(g, clock);
     expect(g.teams[0].score).toBe(0);
+  });
+
+  it('a guess inside 30 seconds is worth 2; pauses don’t count, and correcting it takes both points back', () => {
+    const score = (play: (g: CRoom) => void) => {
+      const g = started();
+      E.reveal(g, 0, ctx());
+      play(g);
+      return g;
+    };
+    expect(score((g) => E.judge(g, 'correct', clock + 29_999)).teams[0].score).toBe(2);
+    expect(score((g) => E.judge(g, 'correct', clock + 30_000)).teams[0].score).toBe(1);
+    const paused = score((g) => {
+      E.pause(g, clock + 10_000);
+      E.resume(g, clock + 300_000);
+      E.judge(g, 'correct', clock + 305_000);
+    });
+    expect(paused.teams[0].score).toBe(2);
+    E.fixResult(paused, clock);
+    expect(paused.teams[0].score).toBe(0);
+    E.fixResult(paused, clock);
+    expect(paused.teams[0].score).toBe(2);
+    // A ✅ that arrives just after the buzzer is an ordinary point.
+    const late = score((g) => {
+      E.tick(g, clock + 120_000);
+      E.judge(g, 'correct', clock + 121_000);
+    });
+    expect(late.teams[0].score).toBe(1);
+  });
+
+  it('players act in turn; one can be skipped and comes up again; a late arrival gets their turn', () => {
+    const g = started();
+    expect(g.turn!.actor).toBeNull(); // no names: nothing changes
+    E.setActors(g, 0, ['Riya', 'Kabir', 'riya'], clock);
+    expect(g.teams[0].actors).toEqual(['Riya', 'Kabir']);
+    expect(g.turn!.actor).toBe('Riya');
+    const turn = () => {
+      const t = g.turn!;
+      const who = t.actor;
+      E.reveal(g, t.team, ctx(t.n));
+      E.giveUp(g, t.team, clock);
+      E.nextTurn(g, clock);
+      return who;
+    };
+    expect(() => E.skipActor(g, 1, clock)).toThrow(/other team/);
+    E.skipActor(g, 0, clock);
+    expect(turn()).toBe('Kabir');
+    expect(turn()).toBeNull(); // the other team never listed anyone
+    expect(view(g, { kind: 'tv' }).turn!.actor).toBe('Riya');
+    expect(turn()).toBe('Riya');
+    turn();
+    E.setActors(g, 0, ['Riya', 'Kabir', 'Zoya'], clock);
+    expect(E.nextActor(g, 0)).toBe('Zoya');
+    E.reveal(g, 0, ctx(9));
+    expect(() => E.skipActor(g, 0, clock)).toThrow(/possible/);
   });
 
   it('stale taps are refused', () => {
@@ -285,7 +339,7 @@ describe('the rival picks a movie (server)', () => {
     const actor = { kind: 'captain' as const, team: 0 as TeamIdx, id: x.room.teams[0].captain!.id, sessionVersion: 1 };
     expect(x.s.handle(x.code, actor, { type: 'swap', seq: x.room.seq }).ok).toBe(true);
     expect(x.s.handle(x.code, x.host, { type: 'judge', seq: old, result: 'correct' }).ok).toBe(true);
-    expect(x.room.teams[0].score).toBe(1);
+    expect(x.room.teams[0].score).toBe(2); // guessed at once: the fast bonus
   });
 
   it('the host can also play as a captain: commands work and they never see their own movie early', () => {
@@ -312,7 +366,7 @@ describe('the rival picks a movie (server)', () => {
     expect(hv().turn!.card).not.toBeNull();
     expect(hv().turn!.cards).toHaveLength(1);
     expect(s.handle(code, host, { type: 'got_it', seq: room.seq }).ok).toBe(true);
-    expect(room.teams[0].score).toBe(1);
+    expect(room.teams[0].score).toBe(2);
     s.handle(code, host, { type: 'next_turn', seq: room.seq });
     // The other team's turn: as a judge who said they'd see movies, the host may see it once flipped.
     const ravi = { kind: 'captain' as const, team: 1 as TeamIdx, id: room.teams[1].captain!.id, sessionVersion: 1 };

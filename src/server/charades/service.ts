@@ -160,6 +160,8 @@ export class CharadesService {
           return E.updateSettings(room, c.patch, ctx.now);
         case 'rename_team':
           return E.renameTeam(room, c.team, c.name, ctx.now);
+        case 'set_actors':
+          return E.setActors(room, c.team, c.names, ctx.now);
         case 'start':
           return E.start(room, ctx);
         case 'claim_captain':
@@ -202,6 +204,10 @@ export class CharadesService {
     switch (c.type) {
       case 'show_card':
         return E.showCard(room, id.team, c.index, ctx.now);
+      case 'set_actors':
+        return E.setActors(room, id.team, c.names, ctx.now);
+      case 'skip_actor':
+        return E.skipActor(room, id.team, ctx.now);
       case 'got_it':
         return E.captainGotIt(room, id.team, ctx.now);
       case 'reveal':

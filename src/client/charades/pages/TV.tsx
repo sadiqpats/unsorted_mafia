@@ -3,8 +3,10 @@ import { useParams } from 'react-router-dom';
 import { QR, useTitle } from '../../components/ui';
 import { sounds } from '../../lib/sound';
 import { Clapper, Reel } from '../art';
+import { FAST_MS } from '../../../shared/charades/types';
 import { RESULT_LINE, useCharades, useTurnClock } from '../lib';
 import { MovieCard, Petals, Scoreboard, TimerRing, useCharadesFx, WordBlanks } from '../ui';
+import { Points } from './Room';
 import '../charades.css';
 
 const DISPLAY = { display: true };
@@ -28,6 +30,8 @@ export default function CharadesTV() {
   }
   if (!view) return <div className="bolly grid min-h-dvh place-items-center text-white/70">Rolling the film…</div>;
   const t = view.turn;
+  const ready = view.teams.every((tm) => tm.captain);
+  const fast = t?.stage === 'acting' && left !== null && (view.settings.turnSeconds - left) * 1000 < FAST_MS;
   const lobbyQr = Math.round(Math.min(220, window.innerHeight * 0.23));
 
   return (
@@ -58,14 +62,14 @@ export default function CharadesTV() {
       </header>
       <div className="marquee-bulbs relative z-10 mt-3" aria-hidden="true" />
 
-      <main className="tv-fit relative z-10 mt-4 grid gap-6 xl:grid-cols-[1fr_360px]">
+      <main className={`tv-fit relative z-10 mt-4 grid gap-6 ${view.history.length ? 'xl:grid-cols-[1fr_360px]' : ''}`}>
         <div className="space-y-5">
           <Scoreboard view={view} big />
 
           {view.status === 'lobby' && (
             <section className="card p-8 text-center">
-              <h2 className="charades-title text-5xl">Captains, scan to join!</h2>
-              <p className="mt-2 text-lg text-white/75">One captain per team. Everyone else: warm up those acting muscles.</p>
+              <h2 className="charades-title text-5xl">{ready ? 'Ready? Lights, camera…' : 'Captains, scan to join!'}</h2>
+              <p className="mt-2 text-lg text-white/75">{ready ? `Both captains are in. ${view.hostName} starts the show.` : 'One captain per team. Everyone else: warm up those acting muscles.'}</p>
               <div className="mt-6 flex flex-wrap justify-center gap-10">
                 {view.teams.map((tm, i) => (
                   <div key={i} className="flex flex-col items-center gap-3">
@@ -87,9 +91,14 @@ export default function CharadesTV() {
                 Round {t.round} of {view.settings.rounds}
               </p>
               {t.stage === 'acting' ? (
-                <div className="mt-2 flex flex-col items-center gap-5">
-                  <h2 className="charades-title tv-big">{view.teams[t.team].name} acting!</h2>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-x-16 gap-y-5">
                   <TimerRing left={left ?? 0} total={view.settings.turnSeconds} paused={t.pausedLeft !== null} big />
+                  <div className="flex max-w-3xl flex-col items-center gap-6">
+                  <h2 className="charades-title tv-big">{t.actor ?? view.teams[t.team].name} acting!</h2>
+                  {/* Always takes its space, so nothing jumps when the bonus runs out. */}
+                  <p className={`text-3xl font-bold text-[#ffd76a] transition-opacity duration-500 ${fast ? '' : 'opacity-0'}`} aria-hidden={!fast} data-testid="fast-bonus">
+                    ⚡ Guess it now for +2
+                  </p>
                   {t.words ? (
                     <div className="space-y-2">
                       <WordBlanks n={t.words} />
@@ -98,6 +107,7 @@ export default function CharadesTV() {
                       </p>
                     </div>
                   ) : null}
+                  </div>
                 </div>
               ) : t.stage === 'done' ? (
                 <div className={`result-burst mt-4 ${t.result === 'correct' ? 'result-correct' : 'result-miss'}`} data-testid="tv-result">
@@ -106,6 +116,7 @@ export default function CharadesTV() {
                   <p className="mt-1 text-2xl text-white/85">
                     {view.teams[t.team].name}: {RESULT_LINE[t.result ?? 'pass'].sub}
                   </p>
+                  <Points result={t.result} tookMs={t.tookMs} className="text-3xl" />
                   {t.card && (
                     <div className="movie-card-tv-wrap mx-auto mt-4 max-w-3xl">
                       <MovieCard card={t.card} tv />
@@ -116,6 +127,7 @@ export default function CharadesTV() {
                 <div className="mt-6 flex flex-col items-center gap-4">
                   <Clapper size={140} className="clap-anim" />
                   <h2 className="charades-title tv-big">{view.teams[t.team].name}, get ready!</h2>
+                  {t.actor && <p className="text-4xl font-bold text-[#ffd76a]" data-testid="tv-actor">🎭 {t.actor} acts</p>}
                   <p className="text-2xl text-white/80">
                     {t.stage === 'ready'
                       ? 'Movie chosen. Waiting for the captain to flip the card…'
@@ -144,14 +156,11 @@ export default function CharadesTV() {
           )}
         </div>
 
-        <aside className="card self-start p-5">
+        {view.history.length > 0 && <aside className="card self-start p-5">
           <div className="mb-3 flex items-center gap-2">
             <Reel size={28} />
-            <h3 className="charades-title text-2xl">Now showing</h3>
+            <h3 className="charades-title text-2xl">Movies played</h3>
           </div>
-          {view.history.length === 0 ? (
-            <p className="text-lg text-white/60">Movies appear here after each turn.</p>
-          ) : (
             <ol className="space-y-2">
               {[...view.history].reverse().slice(0, 14).map((h) => (
                 <li key={h.n} className="history-row flex items-center justify-between gap-3 rounded-lg bg-black/25 px-3 py-2 text-lg">
@@ -165,8 +174,7 @@ export default function CharadesTV() {
                 </li>
               ))}
             </ol>
-          )}
-        </aside>
+        </aside>}
       </main>
     </div>
   );

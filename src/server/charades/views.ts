@@ -1,4 +1,4 @@
-import { hostTeamOf, winnerOf } from '../../shared/charades/engine';
+import { hostTeamOf, nextActor, winnerOf } from '../../shared/charades/engine';
 import { wordCount } from '../../shared/charades/movie';
 import type { Card, CardView, CRoom, CView, TeamIdx } from '../../shared/charades/types';
 
@@ -37,7 +37,7 @@ export function buildCView(room: CRoom, v: CViewer, online: Set<string>, now: nu
     serverNow: now,
     seq: room.seq,
     settings: room.settings,
-    teams: room.teams.map((tm) => ({ name: tm.name, score: tm.score, captain: tm.captain ? { name: tm.captain.name, online: online.has(tm.captain.id) } : null })),
+    teams: room.teams.map((tm, i) => ({ name: tm.name, score: tm.score, captain: tm.captain ? { name: tm.captain.name, online: online.has(tm.captain.id) } : null, actors: tm.actors ?? [], nextActor: nextActor(room, i as TeamIdx) })),
     turn: t
       ? {
           n: t.n,
@@ -49,6 +49,7 @@ export function buildCView(room: CRoom, v: CViewer, online: Set<string>, now: nu
           swapsLeft: t.swapsLeft,
           result: t.result,
           tookMs: t.tookMs,
+          actor: t.actor ?? null,
           words: showWords ? wordCount(t.card!.title) : null,
           card: canSeeCard(room, v) ? cardView(t.card!) : null,
           cards: (v.kind === 'captain' ? v.team : v.kind === 'host' ? hostTeamOf(room) : null) === t.team && t.stage === 'acting' ? (t.cards ?? []).map(cardView) : null,

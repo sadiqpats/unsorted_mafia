@@ -5,7 +5,7 @@ export type TeamIdx = 0 | 1;
 
 export const ROUND_OPTIONS = [3, 5, 7, 10, 15] as const;
 export const TIMER_OPTIONS = [60, 90, 120, 150, 180] as const;
-export const SWAP_OPTIONS = [0, 1, 2, 3, 5, 10] as const;
+export const SWAP_OPTIONS = [0, 1, 2, 3] as const;
 
 export const CSettingsSchema = z.object({
   /** Each round = one turn for each team. */
@@ -29,7 +29,7 @@ export const DEFAULT_CSETTINGS: CSettings = {
   rounds: 5,
   turnSeconds: 120,
   picker: 'deck',
-  swaps: 10,
+  swaps: 3,
   hostSeesMovie: false,
   difficulty: 'mixed',
   showWordCount: true,
@@ -47,6 +47,8 @@ export interface Team {
   name: string;
   score: number;
   captain: Captain | null;
+  /** Everyone who acts for this team (optional): the game says whose turn it is. */
+  actors?: string[];
 }
 
 /** A movie on a card. `source` says where it came from; typed rival picks may be unverified (host-approved). */
@@ -84,6 +86,8 @@ export interface Turn {
   result: Result | null;
   tookMs: number | null;
   swapped: string[];
+  /** Who acts this turn, when the team listed its players. */
+  actor?: string | null;
 }
 
 export interface TurnRecord {
@@ -95,6 +99,7 @@ export interface TurnRecord {
   result: Result;
   tookMs: number | null;
   source: Card['source'];
+  actor?: string | null;
 }
 
 export interface CRoom {
@@ -118,12 +123,20 @@ export interface CRoom {
   plannedRounds?: number;
 }
 
+/** Guessed inside this time: one bonus point. */
+export const FAST_MS = 30_000;
+/** What a turn is worth. Used when it is scored AND when the host corrects it, so the two always match. */
+export const turnPoints = (result: Result | null, tookMs: number | null) => (result !== 'correct' ? 0 : tookMs !== null && tookMs < FAST_MS ? 2 : 1);
+
 // ------------------------------------------------------------------ protocol
+
+const names = z.array(z.string().trim().min(1).max(20)).max(30);
 
 const seq = z.number().int().nonnegative();
 export const CHostCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('update_settings'), patch: CSettingsSchema.partial() }),
   z.object({ type: z.literal('rename_team'), team: z.union([z.literal(0), z.literal(1)]), name: z.string().trim().min(1).max(24) }),
+  z.object({ type: z.literal('set_actors'), team: z.union([z.literal(0), z.literal(1)]), names }),
   z.object({ type: z.literal('start') }),
   z.object({ type: z.literal('kick_captain'), team: z.union([z.literal(0), z.literal(1)]) }),
   /** The host takes a team's captain seat on their own phone (hosts and plays). */
@@ -142,6 +155,9 @@ export const CHostCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('play_again') }),
 ]);
 export const CCaptainCommandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('set_actors'), names }),
+  /** Someone else acts this time (before the card is flipped). */
+  z.object({ type: z.literal('skip_actor'), seq }),
   z.object({ type: z.literal('reveal'), seq }),
   z.object({ type: z.literal('swap'), seq }),
   /** Flip back/forward through the cards drawn this turn. */
@@ -174,7 +190,7 @@ export interface CView {
   serverNow: number;
   seq: number;
   settings: CSettings;
-  teams: { name: string; score: number; captain: { name: string; online: boolean } | null }[];
+  teams: { name: string; score: number; captain: { name: string; online: boolean } | null; actors: string[]; /** Who acts on this team's next turn. */ nextActor: string | null }[];
   turn: {
     n: number;
     round: number;
@@ -185,6 +201,7 @@ export interface CView {
     swapsLeft: number;
     result: Result | null;
     tookMs: number | null;
+    actor: string | null;
     /** Word count of the movie being acted (if the house rule shows it). */
     words: number | null;
     /** Only for those allowed to see it (see views). */

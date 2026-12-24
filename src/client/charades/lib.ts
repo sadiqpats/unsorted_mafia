@@ -137,7 +137,7 @@ export function useTurnClock(view: CView | null, serverNow: () => number): numbe
 export const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export const RESULT_LINE: Record<string, { big: string; sub: string }> = {
-  correct: { big: 'Sahi Jawab!', sub: '+1 point' },
+  correct: { big: 'Sahi Jawab!', sub: 'got it' },
   pass: { big: 'Arre Yaar!', sub: 'Passed — no point' },
   timeout: { big: 'Time Khatam!', sub: 'The clock won' },
 };
