@@ -150,10 +150,13 @@ export async function nightAct(seat: Seat, abilityId: string, target: string | n
   const p = seat.page;
   const card = p.locator(`[data-option="${abilityId}"]`);
   // If this was the last choice of the night, the server resolves immediately and the panel disappears.
-  const done = card.getByRole('button', { name: /✓ Locked|Change pick/ }).or(p.locator('h1', { hasText: /^(Day|Night|Game Over)$/ })).first();
+  // The phase we are still in never counts as "moved on": a tap that missed on a slow machine must be retried.
+  const open = p.getByRole('button', { name: /Open your (dawn|night) panel|Review your choice/ });
+  await open.or(card).first().waitFor({ timeout: 15_000 });
+  const dawn = await p.locator('h1', { hasText: /^Dawn$/ }).isVisible();
+  const done = card.getByRole('button', { name: /✓ Locked|Change pick/ }).or(p.locator('h1', { hasText: dawn ? /^(Day|Night|Game Over)$/ : /^(Day|Game Over)$/ })).first();
   for (let attempt = 1; ; attempt++) {
     try {
-      const open = p.getByRole('button', { name: /Open your (dawn|night) panel|Review your choice/ });
       if (await open.isVisible()) await open.click();
       if (target === null) {
         await card.getByRole('button', { name: 'Skip' }).click({ timeout: 8000 });
@@ -181,7 +184,7 @@ export async function skipRest(t: Table, done: Set<string>) {
     // secret panel closes itself after 15 s (reopen it). Loop until this player is locked in.
     const tap = (l: ReturnType<Page['locator']>) => l.click({ timeout: 8000 }).then(() => true, () => false);
     // Stay in the phase we started in: a Dawn skip must never leak into the Night that follows it.
-    const phase = (await p.locator('h1', { hasText: /^(Dawn|Night)$/ }).first().innerText({ timeout: 2000 }).catch(() => '')).trim();
+    const phase = (await p.locator('h1', { hasText: /^(Dawn|Night)$/ }).first().innerText({ timeout: 8000 }).catch(() => '')).trim();
     if (!phase) continue;
     const samePhase = () => p.locator('h1', { hasText: new RegExp(`^${phase}$`, 'i') }).isVisible();
     for (let round = 0; round < 5; round++) {
