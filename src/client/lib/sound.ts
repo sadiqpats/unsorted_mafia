@@ -555,6 +555,14 @@ export const sounds = {
     tone(62, 0, 0.7, { type: 'sine', gain: 0.22, attack: 0.004, slideTo: 38, wet: false });
     for (let i = 0; i < 12; i++) tone(i % 2 ? 233.08 : 220, 0.6 + i * 0.08, 0.1, { type: 'sawtooth', gain: 0.025, attack: 0.005, filter: 1500 });
   },
+  /** The game starts: cards riffle into a ring, are swept together, and one lands with a deep gong. Timed to the deal (3.6 s). */
+  deal() {
+    for (let i = 0; i < 9; i++) noiseBurst(0.08 + i * 0.06, 0.05, 0.1 + i * 0.006, 3000 + i * 260);
+    sweep(0.5, 1.35, 0.08, 240, 3600, { type: 'bandpass', q: 1.6, attack: 1.15 });
+    curtainHit(1.9);
+    bell(98, 1.92, 0.13, 3);
+    [293.66, 349.23, 440].forEach((f, i) => tone(f, 1.95 + i * 0.05, 1.7, { type: 'triangle', gain: 0.026, attack: 0.15 }));
+  },
   /** One vote landing in the count: a soft wooden knock. */
   pip() {
     tone(430, 0, 0.09, { type: 'triangle', gain: 0.07, attack: 0.002, slideTo: 260, wet: false });

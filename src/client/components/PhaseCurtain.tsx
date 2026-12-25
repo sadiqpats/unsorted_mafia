@@ -5,6 +5,7 @@ import { phoneQuiet, useFx, usePrefs } from '../lib/prefs';
 import { revealPlan } from '../lib/reveal';
 import { finale, finaleNews } from '../lib/finale';
 import { music } from '../lib/sound';
+import { LOGO } from './ui';
 import type { EventTag } from '../../shared/types';
 
 type Scene = 'dawn' | 'night' | 'day' | 'vote' | 'over' | 'reveal';
@@ -50,12 +51,7 @@ const EMBLEM: Record<Scene, ReactElement> = {
       <path d="M26 20l6-8 6 8-6 4z" />
     </>
   ),
-  reveal: (
-    <>
-      <rect x="18" y="10" width="28" height="44" rx="4" />
-      <path d="M26 26l12 12M38 26L26 38" opacity="0.6" />
-    </>
-  ),
+  reveal: <></>, // the deal has its own scene
 };
 
 const TITLE: Record<Scene, string> = {
@@ -224,9 +220,10 @@ export function usePhaseFx(view: ClientView | null) {
         if (s === 'night') play('night');
         if (s === 'day') play('day');
         if (s === 'vote') play('tension');
+        if (s === 'reveal') play('deal');
         buzz(s === 'over' ? [80, 60, 80, 60, 160] : [60]);
         setScene({ scene: s, sub: s === 'over' || s === 'reveal' ? '' : `Round ${g.round}`, key, bw: !!view.settings.bollywood });
-        later(2.2, () => setScene(null));
+        later(s === 'reveal' ? DEAL_SECONDS : 2.2, () => setScene(null));
       } else setScene(null); // the last curtain's own timer was just cancelled
       if (lead) {
         // The last victim (or the last vote) is shown first, then "The End".
@@ -287,6 +284,36 @@ type CurtainScene = { scene: Scene; sub: string; key: number; bw?: boolean };
 /** Per-scene sparkle: stars at night, sun motes at dawn/day, embers for a vote, gold at the end. */
 const PARTICLES: Record<Scene, number> = { dawn: 14, night: 22, day: 14, vote: 16, over: 26, reveal: 10 };
 
+/** The game starts: how long the deal is on screen (index.css: --deal). */
+const DEAL_SECONDS = 3.6;
+const DEAL = Array.from({ length: 9 }, (_, i) => i);
+
+/** A ring of face-down cards spins in 3D, folds into one and that card flies at you. The same nine cards on every screen: it says nothing about the roles. */
+function Deal() {
+  const card = (
+    <span className="deal-back">
+      <img src={LOGO.mark} alt="" draggable={false} />
+    </span>
+  );
+  return (
+    <div className="deal">
+      <div className="deal-tilt">
+        <div className="deal-ring">
+          {DEAL.map((i) => (
+            <div key={i} className="deal-card" style={{ ['--a' as string]: `${i * 40}deg`, ['--d' as string]: `${i * 0.035}s` }}>
+              {card}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="deal-one">
+        {card}
+        <span className="deal-q">?</span>
+      </div>
+    </div>
+  );
+}
+
 export function PhaseCurtain({ scene }: { scene: CurtainScene | null }) {
   const { prefs } = usePrefs();
   // On <body>: inside the page it was trapped under the header and the finale.
@@ -304,10 +331,14 @@ export function PhaseCurtain({ scene }: { scene: CurtainScene | null }) {
             ))}
           </div>
           <div className="curtain-inner">
-            <div className="curtain-ring" />
+            {scene.scene !== 'reveal' && <div className="curtain-ring" />}
+            {scene.scene === 'reveal' ? (
+              <Deal />
+            ) : (
             <svg viewBox="0 0 64 64" width="96" height="96" className="curtain-emblem" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               {EMBLEM[scene.scene]}
             </svg>
+            )}
             <p className="curtain-title" data-text={(scene.bw ? TITLE_BW : TITLE)[scene.scene]}>
               {(scene.bw ? TITLE_BW : TITLE)[scene.scene]}
             </p>

@@ -13,6 +13,8 @@ test('welcome intro: shows on first open, tap to enter opens the site, not shown
   await intro.getByRole('button', { name: 'Tap to enter' }).click();
   await expect(intro).toHaveCount(0, { timeout: 15000 });
   await expect(p.getByRole('link', { name: 'Host a Game' })).toBeVisible();
+  // The site glides in, then sits still and scrolls again.
+  await expect.poll(() => p.evaluate(() => getComputedStyle(document.querySelector('main')!).transform + '|' + document.body.style.overflow)).toBe('none|');
   await p.reload();
   await expect(p.getByRole('dialog', { name: 'Welcome to Mafia Night' })).toHaveCount(0);
 });
