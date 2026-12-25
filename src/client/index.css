@@ -204,12 +204,12 @@ body.night-mode {
 /* ---------- Animations ---------- */
 @keyframes fade-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes flicker { 0%, 100% { opacity: 1; } 45% { opacity: 0.85; } 50% { opacity: 0.6; } 55% { opacity: 0.9; } }
-@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(224, 71, 63, 0.5); } 100% { box-shadow: 0 0 0 18px rgba(224, 71, 63, 0); } }
+/* Looping rings only move and fade (no shadows redrawn every frame), so slow phones stay smooth. */
+@keyframes pulse-ring { 0% { opacity: 0.7; transform: none; } 100% { opacity: 0; transform: scale(1.14, 1.4); } }
 @keyframes drift { from { transform: translateY(0); } to { transform: translateY(-8px); } }
 
 .anim-fade-up { animation: fade-up 0.5s ease both; }
 .anim-flicker { animation: flicker 3.5s infinite; }
-.anim-pulse { animation: pulse-ring 1.6s infinite; }
 .anim-drift { animation: drift 3s ease-in-out infinite alternate; }
 
 
@@ -848,7 +848,7 @@ p { text-wrap: pretty; }
   radial-gradient(circle, #ffd76a 0 2px, transparent 3px) 0 0 / 22px 22px repeat-x,
   radial-gradient(circle, #ffd76a 0 2px, transparent 3px) 0 100% / 22px 22px repeat-x;
   opacity: 0.55; animation: bulbs 1.2s steps(2) infinite; }
-@keyframes bulbs { 50% { opacity: 0.95; filter: drop-shadow(0 0 4px #ffb300); } }
+@keyframes bulbs { 50% { opacity: 1; } }
 .clap-arm { animation: clap 2.8s ease-in-out infinite; }
 @keyframes clap { 0%, 70%, 100% { transform: rotate(0deg); } 78% { transform: rotate(-14deg); } 86% { transform: rotate(0deg); } }
 /* Home menu: solid so it reads over QR codes and photos */
@@ -1000,8 +1000,8 @@ p { text-wrap: pretty; }
   animation: candle-breathe 3.2s ease-in-out infinite; pointer-events: none;
 }
 .shield-flame { position: relative; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; border: 1px solid rgba(201, 164, 92, 0.35); background: rgba(0, 0, 0, 0.35); font-size: 2.1rem; }
-.shield-flame::after { content: ''; position: absolute; inset: -1px; border-radius: 50%; animation: gold-ring 2.4s ease-out infinite; }
-@keyframes gold-ring { 0% { box-shadow: 0 0 0 0 rgba(201, 164, 92, 0.45); } 100% { box-shadow: 0 0 0 16px rgba(201, 164, 92, 0); } }
+.shield-flame::after { content: ''; position: absolute; inset: -1px; border-radius: 50%; border: 2px solid rgba(201, 164, 92, 0.8); animation: gold-ring 2.4s ease-out infinite; }
+@keyframes gold-ring { 0% { opacity: 0.7; transform: none; } 100% { opacity: 0; transform: scale(1.45); } }
 @keyframes candle-breathe { 0%, 100% { opacity: 0.65; transform: translate(-50%, -50%) scale(0.92); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } }
 .reduce-motion .shield-closed::before, .reduce-motion .shield-flame::after { animation: none; }
 
@@ -1062,10 +1062,12 @@ p { text-wrap: pretty; }
 }
 
 .draw-clock {
+  position: relative;
   min-width: 9rem; padding: 0.4rem 1.4rem; border-radius: 1rem; border: 1px solid var(--color-gold-dim); background: rgba(0, 0, 0, 0.4);
   font-family: var(--font-display); font-size: 2.6rem; font-variant-numeric: tabular-nums; color: var(--color-bone);
 }
-.draw-clock.is-urgent { border-color: var(--color-ember); color: #ffb4ac; animation: pulse-ring 1s infinite; }
+.draw-clock.is-urgent { border-color: var(--color-ember); color: #ffb4ac; }
+.draw-clock.is-urgent::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid var(--color-ember); pointer-events: none; animation: pulse-ring 1s ease-out infinite; }
 
 .stamp-drop { animation: stamp-drop 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) 0.25s both; }
 @keyframes stamp-drop { from { opacity: 0; transform: scale(1.25) rotate(-3deg); } to { opacity: 1; transform: none; } }
