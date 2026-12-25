@@ -70,6 +70,9 @@ test('a vote that ends the game shows the count and who was voted out, then the 
     await expect(last.getByTestId('moment-card')).toHaveAttribute('data-player', m.name);
     await expect(last).toContainText('Voted out');
   }
+  // The phone's finale covers the Game Over page from its first frame (a fade-in would show who won).
+  const first = await v[1].page.locator('.fs').evaluate((el) => el.getAnimations().map((x) => (x.effect as KeyframeEffect).getKeyframes()[0].opacity));
+  expect(first).toEqual(['1']);
   await tv.waitForTimeout(1200);
   if (process.env.SHOTS) await Promise.all([tv.screenshot({ path: `${process.env.SHOTS}/lastvote-tv.png` }), v[1].page.screenshot({ path: `${process.env.SHOTS}/lastvote-ph.png` })]);
   await expect(tv.getByTestId('final-victims')).toBeHidden({ timeout: 20_000 });

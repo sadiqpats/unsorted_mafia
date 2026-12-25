@@ -875,7 +875,8 @@ p { text-wrap: pretty; }
 /* ---------- The finale (TV + phones): grouped board, fades and scales only ---------- */
 .fs { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 2.4vh; padding: 3vh 2.5vw; overflow-y: auto; background: radial-gradient(ellipse at 50% 30%, #1d0c0e, #070506 70%); animation: fs-life var(--end) linear var(--start) both; }
 .fs-persist { animation: fs-in 0.5s ease var(--start) both; }
-@keyframes fs-life { 0% { opacity: 0; } 3% { opacity: 1; } 97% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+/* No fade-in: the Game Over page underneath would show who won. */
+@keyframes fs-life { 0% { opacity: 1; } 97% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes fs-in { from { opacity: 0; } to { opacity: 1; } }
 .fs-suspense { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 7vw; text-align: center; line-height: 1.25; z-index: 2; font-family: var(--font-serif); font-style: italic; font-size: clamp(1.8rem, min(8vh, 10vw), 5rem); color: #f6e7bf; text-shadow: 0 0 40px rgba(224, 71, 63, 0.6); background: #070506; opacity: 0; animation: fs-suspense 2s ease var(--at) both; pointer-events: none; }
 .fs-victims { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; padding: 0 5vw; background: radial-gradient(ellipse at 50% 35%, #2a0c0e, #050304 75%); animation: fs-victims-out 0.3s ease var(--at) both; }
